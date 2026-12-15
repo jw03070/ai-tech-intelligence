@@ -6,6 +6,8 @@ import {
   BookOpen,
   CheckCircle2,
   ClipboardCheck,
+  Code2,
+  Database,
   ExternalLink,
   FileDiff,
   Filter,
@@ -15,6 +17,7 @@ import {
   Mic,
   MicOff,
   Moon,
+  Play,
   PlusCircle,
   Radar,
   RefreshCw,
@@ -24,6 +27,7 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
+  Terminal,
   Volume2,
 } from "lucide-react";
 
@@ -161,6 +165,39 @@ interface GradedResult {
   };
 }
 
+interface CodingChallengeItem {
+  slug: string;
+  topic_slug: string;
+  title_ko: string;
+  difficulty_level: number;
+  description_ko: string;
+  starter_code: string;
+}
+
+interface CodingRunResult {
+  challenge_slug: string;
+  topic_slug: string;
+  passed: boolean;
+  passed_count: number;
+  total_tests: number;
+  elapsed_ms: number;
+  security_check: { allowed: boolean; reason: string };
+  test_results: Array<{ name: string; passed: boolean; detail: string }>;
+  error?: string | null;
+  mastery_update?: { current_state?: string; current_state_ko?: string } | null;
+}
+
+interface TopicGraphPayload {
+  mermaid: string;
+  summary: {
+    total_topics: number;
+    wave1_topics: number;
+    wave2_topics: number;
+    topics_with_docs: number;
+    total_relations: number;
+  };
+}
+
 export default function AtlasWorkspace() {
   const [tab, setTab] = useState<TabId>("home");
   const [darkMode, setDarkMode] = useState(true);
@@ -204,6 +241,17 @@ export default function AtlasWorkspace() {
   const [notionExportOutput, setNotionExportOutput] = useState("");
 
   const [catchingUp, setCatchingUp] = useState(false);
+  const [enrichingTier2, setEnrichingTier2] = useState(false);
+  const [masteryWaveFilter, setMasteryWaveFilter] = useState<"all" | "1" | "2">("all");
+  const [topicGraph, setTopicGraph] = useState<TopicGraphPayload | null>(null);
+  const [showDagGraph, setShowDagGraph] = useState(true);
+
+  // Sandboxed Coding Challenge Lab State (Phase 7)
+  const [challenges, setChallenges] = useState<CodingChallengeItem[]>([]);
+  const [selectedChallengeSlug, setSelectedChallengeSlug] = useState("online_softmax");
+  const [challengeCodeMap, setChallengeCodeMap] = useState<Record<string, string>>({});
+  const [runningCode, setRunningCode] = useState(false);
+  const [codeRunResult, setCodeRunResult] = useState<CodingRunResult | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -280,12 +328,14 @@ export default function AtlasWorkspace() {
 
   const refreshAllOnline = useCallback(async () => {
     try {
-      const [dashRes, topicsRes, radarRes, insRes, draftRes] = await Promise.all([
+      const [dashRes, topicsRes, radarRes, insRes, draftRes, graphRes, chalRes] = await Promise.all([
         fetch("/api/v1/dashboard"),
         fetch("/api/v1/topics"),
         fetch("/api/v1/radar?limit=60"),
         fetch("/api/v1/insights"),
         fetch("/api/v1/study/drafts/pending"),
+        fetch("/api/v1/topics/graph"),
+        fetch("/api/v1/coding-challenges"),
       ]);
       if (!dashRes.ok) throw new Error("API unavailable");
       const dash = (await dashRes.json()) as DashboardData;
@@ -293,6 +343,8 @@ export default function AtlasWorkspace() {
       const radData = await radarRes.json();
       const insData = await insRes.json();
       const drData = await draftRes.json();
+      const graphData = graphRes.ok ? ((await graphRes.json()) as TopicGraphPayload) : null;
+      const chalData = chalRes.ok ? await chalRes.json() : { challenges: [] };
 
       setIsOffline(false);
       setDashboard(dash);
@@ -300,6 +352,17 @@ export default function AtlasWorkspace() {
       setRadarItems(radData.items || []);
       setInsights(insData);
       setPendingDrafts(drData.drafts || []);
+      if (graphData) setTopicGraph(graphData);
+      if (chalData.challenges && chalData.challenges.length > 0) {
+        setChallenges(chalData.challenges);
+        setChallengeCodeMap((prev) => {
+          const next = { ...prev };
+          for (const c of chalData.challenges as CodingChallengeItem[]) {
+            if (!next[c.slug]) next[c.slug] = c.starter_code;
+          }
+          return next;
+        });
+      }
 
       if (insData.latest_daily) {
         setAudioTracks([
@@ -401,6 +464,56 @@ export default function AtlasWorkspace() {
       showToast("수집 실행 실패: 로컬 API 서버 상태를 확인하세요.");
     } finally {
       setCatchingUp(false);
+    }
+  };
+
+  const handleTier2Enrich = async () => {
+    setEnrichingTier2(true);
+    try {
+      const res = await fetch("/api/v1/admin/jobs/enrich?include_collect=true&enrich_limit=10", {
+        method: "POST",
+      });
+      if (!res.ok) throw new Error("enrich_failed");
+      const data = await res.json();
+      await refreshAllOnline();
+      const addedCit = data?.enrichment?.total_citations_added ?? 0;
+      const upgraded = data?.enrichment?.upgraded_to_peer_reviewed ?? 0;
+      const oaInserted = data?.openalex?.inserted_radar ?? 0;
+      showToast(
+        `Tier 2 보강 완료 ($0): OpenAlex +${oaInserted}건, 인용 +${addedCit}, 학회 채택 승격 ${upgraded}건`
+      );
+    } catch {
+      showToast("Tier 2 인용 보강 실패: 로컬 API 서버 상태를 확인하세요.");
+    } finally {
+      setEnrichingTier2(false);
+    }
+  };
+
+  const handleRunCodingChallenge = async () => {
+    const code = challengeCodeMap[selectedChallengeSlug] || "";
+    if (!code.trim()) return;
+    setRunningCode(true);
+    setCodeRunResult(null);
+    try {
+      const res = await fetch(`/api/v1/coding-challenges/${selectedChallengeSlug}/run`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, promote_mastery: true }),
+      });
+      if (!res.ok) throw new Error("code_run_failed");
+      const result = (await res.json()) as CodingRunResult;
+      setCodeRunResult(result);
+      if (result.passed) {
+        await refreshAllOnline();
+        const stLabel = result.mastery_update?.current_state_ko || "Lv.4 검증 기록";
+        showToast(`코딩 챌린지 100% 통과 (${result.elapsed_ms}ms)! 숙련도 반영: ${stLabel}`);
+      } else {
+        showToast(result.error || `단위 테스트 ${result.passed_count}/${result.total_tests} 통과 — 보완이 필요합니다.`);
+      }
+    } catch {
+      showToast("샌드박스 실행 실패: 로컬 API 서버 연결을 확인하세요.");
+    } finally {
+      setRunningCode(false);
     }
   };
 
@@ -748,6 +861,15 @@ export default function AtlasWorkspace() {
             )}
             <button
               type="button"
+              onClick={handleTier2Enrich}
+              disabled={enrichingTier2 || isOffline}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-sky-500/50 disabled:opacity-40"
+            >
+              <Database className={`w-3.5 h-3.5 ${enrichingTier2 ? "animate-pulse text-sky-400" : ""}`} />
+              <span className="hidden md:inline">Tier 2 인용 보강</span>
+            </button>
+            <button
+              type="button"
               onClick={handleManualCatchup}
               disabled={catchingUp || isOffline}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/50 disabled:opacity-40"
@@ -780,9 +902,9 @@ export default function AtlasWorkspace() {
           <div className="space-y-6">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               {[
-                { label: "수집된 Radar 연구·릴리스", value: dashboard?.counts.radar_items ?? radarItems.length, sub: "Tier 1 0-LLM 수집" },
-                { label: "고밀도 Study 교재", value: dashboard?.counts.study_documents ?? 33, sub: "Wave 1 · G1~G5 통과" },
-                { label: "검증 평가 문제은행", value: dashboard?.counts.questions ?? 74, sub: "객관식·계산·구술 루브릭" },
+                { label: "수집된 Radar 연구·릴리스", value: dashboard?.counts.radar_items ?? radarItems.length, sub: "Tier 1+2 0-LLM 수집" },
+                { label: "고밀도 Study 교재", value: dashboard?.counts.study_documents ?? 63, sub: "24/24 토픽 · G1~G5 통과" },
+                { label: "검증 평가 문제은행", value: dashboard?.counts.questions ?? 134, sub: "객관식·계산·구술 + 코딩 랩" },
                 { label: "Class B 승인 대기 Diff", value: dashboard?.counts.pending_class_b_drafts ?? pendingDrafts.length, sub: "사용자 1-Click 검토" },
               ].map((stat) => (
                 <div
@@ -884,6 +1006,37 @@ export default function AtlasWorkspace() {
                 </div>
               </div>
             </div>
+            {/* 24-Topic Prerequisite & Mastery DAG Visualization */}
+            {topicGraph && (
+              <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <GitBranch className="w-4 h-4 text-emerald-400" />
+                      <h2 className="text-sm font-bold">
+                        24-Topic LLM 풀스택 선수지식 DAG ({topicGraph.summary.topics_with_docs}/
+                        {topicGraph.summary.total_topics} 토픽 완비 · {topicGraph.summary.total_relations}개 관계)
+                      </h2>
+                    </div>
+                    <p className="text-[11px] text-zinc-500 mt-0.5">
+                      실선(--&gt;)은 필수 선수지식, 점선(-.-&gt;)은 진화·병목 해소 연결입니다. 숙련도 승급 시 노드 색상이 실시간 갱신됩니다.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowDagGraph((v) => !v)}
+                    className="px-2.5 py-1 rounded-lg text-xs bg-zinc-100 dark:bg-zinc-800 hover:bg-emerald-500/20"
+                  >
+                    {showDagGraph ? "그래프 접기" : "DAG 펼치기"}
+                  </button>
+                </div>
+                {showDagGraph && (
+                  <div className="overflow-x-auto">
+                    <MarkdownRenderer content={`\`\`\`mermaid\n${topicGraph.mermaid}\n\`\`\``} />
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -1500,19 +1653,213 @@ export default function AtlasWorkspace() {
               </div>
             )}
 
-            {/* 7-State Mastery Matrix */}
+            {/* Sandboxed Python Coding Challenge Lab (Lv.4 -> applicable promotion) */}
+            {challenges.length > 0 && (
+              <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/70 border border-emerald-500/30 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <Terminal className="w-4 h-4 text-emerald-400" />
+                      <h2 className="text-sm font-bold">
+                        Sandboxed Python 코딩 챌린지 랩 (Lv.4 단위 테스트 통과 → 응용 가능 승격)
+                      </h2>
+                    </div>
+                    <p className="text-xs text-zinc-500 mt-0.5">
+                      AST 허용 목록(순수 알고리즘·math만 허용, OS/IO/네트워크 차단) + 3초 타임아웃 격리 서브프로세스로 안전 채점합니다.
+                    </p>
+                  </div>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                    AST Allowlist · 3.0s Timeout · $0 Local
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {challenges.map((c) => {
+                    const active = c.slug === selectedChallengeSlug;
+                    return (
+                      <button
+                        key={c.slug}
+                        type="button"
+                        onClick={() => {
+                          setSelectedChallengeSlug(c.slug);
+                          setCodeRunResult(null);
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${
+                          active
+                            ? "bg-emerald-500 text-zinc-950 border-emerald-400 font-bold"
+                            : "bg-zinc-100 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/50"
+                        }`}
+                      >
+                        <Code2 className="w-3.5 h-3.5 inline mr-1 -mt-0.5" />
+                        {c.slug}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {(() => {
+                  const activeChal = challenges.find((c) => c.slug === selectedChallengeSlug) || challenges[0];
+                  if (!activeChal) return null;
+                  return (
+                    <div className="grid lg:grid-cols-12 gap-4">
+                      <div className="lg:col-span-7 space-y-2.5">
+                        <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold">{activeChal.title_ko}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedTopicSlug(activeChal.topic_slug);
+                                loadStudy(activeChal.topic_slug, 3);
+                                setTab("study");
+                              }}
+                              className="text-[10px] font-mono text-emerald-400 hover:underline"
+                            >
+                              #{activeChal.topic_slug} 교재 보기 →
+                            </button>
+                          </div>
+                          <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-1.5 leading-relaxed">
+                            {activeChal.description_ko}
+                          </p>
+                        </div>
+
+                        <textarea
+                          rows={12}
+                          spellCheck={false}
+                          value={challengeCodeMap[activeChal.slug] ?? activeChal.starter_code}
+                          onChange={(e) =>
+                            setChallengeCodeMap((prev) => ({ ...prev, [activeChal.slug]: e.target.value }))
+                          }
+                          className="w-full p-3.5 rounded-xl font-mono text-xs bg-zinc-950 text-emerald-100 border border-zinc-800 focus:outline-none focus:border-emerald-500 leading-relaxed"
+                        />
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setChallengeCodeMap((prev) => ({ ...prev, [activeChal.slug]: activeChal.starter_code }))
+                            }
+                            className="px-3 py-1.5 rounded-lg text-xs bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700"
+                          >
+                            초기 템플릿 복원
+                          </button>
+                          <button
+                            type="button"
+                            disabled={runningCode || isOffline}
+                            onClick={handleRunCodingChallenge}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
+                          >
+                            <Play className="w-3.5 h-3.5" />
+                            {runningCode ? "샌드박스 채점 중..." : "샌드박스 단위 테스트 실행"}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="lg:col-span-5 p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold">샌드박스 실행 결과</span>
+                          {codeRunResult && (
+                            <span
+                              className={`text-[10px] font-mono px-2 py-0.5 rounded-full border ${
+                                codeRunResult.passed
+                                  ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                                  : "bg-rose-500/15 text-rose-400 border-rose-500/30"
+                              }`}
+                            >
+                              {codeRunResult.passed ? "ALL PASSED" : "FAILED"} · {codeRunResult.elapsed_ms}ms
+                            </span>
+                          )}
+                        </div>
+
+                        {!codeRunResult ? (
+                          <div className="text-xs text-zinc-500 py-8 text-center">
+                            왼쪽 에디터에서 알고리즘을 구현한 뒤 &apos;샌드박스 단위 테스트 실행&apos;을 누르세요.
+                          </div>
+                        ) : (
+                          <div className="space-y-2.5 text-xs">
+                            <div
+                              className={`p-2.5 rounded-lg border text-[11px] font-mono ${
+                                codeRunResult.security_check.allowed
+                                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                                  : "bg-rose-500/10 border-rose-500/30 text-rose-300"
+                              }`}
+                            >
+                              AST 보안 검사: {codeRunResult.security_check.reason}
+                            </div>
+
+                            {codeRunResult.error && (
+                              <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 font-mono text-[11px]">
+                                {codeRunResult.error}
+                              </div>
+                            )}
+
+                            <div className="space-y-1.5">
+                              {codeRunResult.test_results.map((tr) => (
+                                <div
+                                  key={tr.name}
+                                  className={`p-2 rounded-lg border text-[11px] ${
+                                    tr.passed
+                                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-200"
+                                      : "bg-rose-500/10 border-rose-500/30 text-rose-200"
+                                  }`}
+                                >
+                                  <div className="font-mono font-semibold">
+                                    {tr.passed ? "✓" : "✗"} {tr.name}
+                                  </div>
+                                  <div className="text-[10px] opacity-80 font-mono mt-0.5 break-all">{tr.detail}</div>
+                                </div>
+                              ))}
+                            </div>
+
+                            {codeRunResult.mastery_update && (
+                              <div className="p-2.5 rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-300 text-[11px]">
+                                ADR-0004 숙련도 갱신 완료: <strong>{codeRunResult.mastery_update.current_state_ko || codeRunResult.mastery_update.current_state}</strong>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+
+            {/* 7-State Mastery Matrix (All 24 Topics: Wave 1 + Wave 2) */}
             <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <div>
-                  <h2 className="text-sm font-bold">7단계 결정론적 숙련도 현황 (Mastery State Machine v1)</h2>
+                  <h2 className="text-sm font-bold">7단계 결정론적 숙련도 현황 (전체 24토픽 · Mastery State Machine v1)</h2>
                   <p className="text-xs text-zinc-500">
-                    열람만으로는 &apos;학습 중&apos;까지만 기록되며, 각 난이도 평가(80%+) 통과 시 승급됩니다.
+                    열람만으로는 &apos;학습 중&apos;까지만 기록되며, 각 난이도 평가(80%+) 또는 Lv.4 코딩 챌린지 통과 시 승급됩니다.
                   </p>
+                </div>
+                <div className="flex items-center gap-1">
+                  {(
+                    [
+                      ["all", `전체 (${topics.length})`],
+                      ["1", "Wave 1 (9)"],
+                      ["2", "Wave 2 (15)"],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setMasteryWaveFilter(val)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-medium ${
+                        masteryWaveFilter === val
+                          ? "bg-emerald-500 text-zinc-950 font-bold"
+                          : "bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-500"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
               </div>
               <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
                 {topics
-                  .filter((t) => t.seed_wave === 1)
+                  .filter((t) => masteryWaveFilter === "all" || String(t.seed_wave) === masteryWaveFilter)
                   .map((t) => (
                     <div
                       key={t.slug}

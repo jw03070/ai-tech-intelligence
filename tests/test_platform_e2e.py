@@ -20,6 +20,7 @@ from apps.api.services.assessment_service import (
     start_assessment_session,
     submit_assessment_answers,
 )
+from apps.api.services.code_runner import CHALLENGES, run_coding_challenge, validate_code_ast
 from apps.api.services.commute_and_portfolio import (
     export_notion_markdown_bundle,
     promote_document_to_public_portfolio,
@@ -44,6 +45,12 @@ from workers.agents.providers import (
     sanitize_untrusted_text,
 )
 from workers.collectors.models import CollectedRawItem
+from workers.collectors.tier2 import (
+    enrich_papers_via_openalex_and_s2,
+    parse_dblp_hits,
+    parse_openalex_works_list,
+    parse_openreview_notes,
+)
 from workers.pipeline.ranker_and_ingestor import ingest_collected_items
 from workers.seeds.loader import seed_wave1_curriculum
 
@@ -55,9 +62,9 @@ def seeded_db(tmp_path: Path) -> Path:
     assert counts["topics"] == 24
     assert counts["relations"] == 24
     assert counts["sources"] == 6
-    wave1 = seed_wave1_curriculum(db_file)
-    assert wave1["documents_loaded"] == 33
-    assert wave1["questions_loaded"] >= 70
+    all_seed = seed_wave1_curriculum(db_file)
+    assert all_seed["documents_loaded"] == 63
+    assert all_seed["questions_loaded"] >= 134
     return db_file
 
 
@@ -454,3 +461,190 @@ async def test_mcp_10_tools_and_fastapi_routes(seeded_db: Path) -> None:
     assert len(topics_resp["topics"]) == 24
     study_resp = client.get("/api/v1/study/kv-cache-flash-paged-attention?level=3").json()
     assert study_resp["document"]["gates_passed"] == 1
+
+
+def test_phase7_all_24_topics_wave1_and_wave2_complete(seeded_db: Path) -> None:
+    with db_session(seeded_db) as conn:
+        covered = conn.execute("SELECT COUNT(DISTINCT topic_id) AS c FROM study_documents").fetchone()["c"]
+        total_topics = conn.execute("SELECT COUNT(*) AS c FROM tech_topics").fetchone()["c"]
+        total_docs = conn.execute("SELECT COUNT(*) AS c FROM study_documents").fetchone()["c"]
+        failed_docs = conn.execute("SELECT COUNT(*) AS c FROM document_versions WHERE gates_passed = 0").fetchone()["c"]
+        total_q = conn.execute("SELECT COUNT(*) AS c FROM questions WHERE approval_status = 'approved'").fetchone()["c"]
+
+        assert total_topics == 24
+        assert covered == 24
+        assert total_docs == 63
+        assert failed_docs == 0
+        assert total_q >= 134
+
+    app = create_app(db_path=seeded_db, enable_lifespan=False)
+    client = TestClient(app)
+    graph = client.get("/api/v1/topics/graph").json()
+    assert graph["summary"]["total_topics"] == 24
+    assert graph["summary"]["topics_with_docs"] == 24
+    assert graph["summary"]["total_relations"] >= 20
+    assert "flowchart LR" in graph["mermaid"]
+
+
+def test_phase7_tier2_parsers_and_openalex_enrichment(seeded_db: Path) -> None:
+    # 1. OpenReview API v2 deterministic parser
+    or_items = parse_openreview_notes(
+        {
+            "notes": [
+                {
+                    "id": "abc123XYZ",
+                    "cdate": 1765000000000,
+                    "content": {
+                        "title": {"value": "MLA++ Ultra-Compressed KV Attention"},
+                        "abstract": {"value": "Code at https://github.com/org/mla-plus and arxiv.org/abs/2501.99999."},
+                        "authors": {"value": ["Alice Kim", "Bob Lee"]},
+                        "venue": {"value": "ICLR 2025 Oral"},
+                        "pdf": {"value": "/pdf/abc123XYZ.pdf"},
+                    },
+                }
+            ]
+        }
+    )
+    assert len(or_items) == 1
+    assert or_items[0].publication_status == "accepted"
+    assert or_items[0].verification_badge == "verified_fact"
+    assert or_items[0].arxiv_id == "2501.99999"
+
+    # 2. DBLP deterministic parser
+    dblp_items = parse_dblp_hits(
+        {
+            "result": {
+                "hits": {
+                    "hit": [
+                        {
+                            "info": {
+                                "key": "conf/neurips/Dao24",
+                                "title": "FlashAttention-3: Fast and Accurate Attention.",
+                                "venue": "NeurIPS",
+                                "year": "2024",
+                                "doi": "10.5555/neurips.2024.fa3",
+                                "ee": "https://arxiv.org/abs/2407.08608",
+                                "authors": {"author": [{"text": "Tri Dao"}]},
+                            }
+                        }
+                    ]
+                }
+            }
+        }
+    )
+    assert len(dblp_items) == 1
+    assert dblp_items[0].publication_status == "published"
+    assert dblp_items[0].arxiv_id == "2407.08608"
+
+    # 3. OpenAlex Works parser + mocked HTTP enrichment upgrading preprint -> accepted
+    oa_items = parse_openalex_works_list(
+        {
+            "results": [
+                {
+                    "id": "https://openalex.org/W999999",
+                    "title": "DeepSeek-R1 Reasoning RLVR",
+                    "publication_date": "2025-01-22",
+                    "cited_by_count": 512,
+                    "doi": "https://doi.org/10.48550/arXiv.2501.12948",
+                    "primary_location": {
+                        "landing_page_url": "https://arxiv.org/abs/2501.12948",
+                        "source": {"display_name": "Nature", "type": "journal"},
+                    },
+                    "authorships": [{"author": {"display_name": "DeepSeek-AI"}}],
+                }
+            ]
+        }
+    )
+    assert len(oa_items) == 1
+    assert oa_items[0].publication_status == "published"
+
+    with db_session(seeded_db) as conn:
+        ingest_collected_items(
+            conn,
+            "arxiv-llm-core",
+            [
+                CollectedRawItem(
+                    source_slug="arxiv-llm-core",
+                    external_id="2501.54321",
+                    canonical_key="arxiv:2501.54321",
+                    item_type="paper",
+                    title="SpinQuant Rotation Quantization",
+                    url="https://arxiv.org/abs/2501.54321",
+                    authors_or_org="Liu et al.",
+                    published_at="2025-01-10T00:00:00+00:00",
+                    updated_at="2025-01-10T00:00:00+00:00",
+                    raw_summary="Hadamard rotation eliminates outliers.",
+                    arxiv_id="2501.54321",
+                    publication_status="preprint",
+                )
+            ],
+        )
+
+    import httpx
+
+    def _mock_handler(request: httpx.Request) -> httpx.Response:
+        if "api.openalex.org" in str(request.url):
+            return httpx.Response(
+                200,
+                json={
+                    "cited_by_count": 148,
+                    "doi": "https://doi.org/10.48550/arXiv.2501.54321",
+                    "publication_year": 2025,
+                    "primary_location": {"source": {"display_name": "ICLR 2025", "type": "conference"}},
+                },
+            )
+        return httpx.Response(404)
+
+    with httpx.Client(transport=httpx.MockTransport(_mock_handler)) as mock_client:
+        stats = enrich_papers_via_openalex_and_s2(db_path=seeded_db, limit=5, client=mock_client)
+        assert stats["enriched"] >= 1
+        assert stats["upgraded_to_peer_reviewed"] >= 1
+        assert stats["total_citations_added"] >= 148
+
+    with db_session(seeded_db) as conn:
+        p = conn.execute("SELECT citation_count, venue, publication_status FROM papers WHERE arxiv_id = '2501.54321'").fetchone()
+        assert p["citation_count"] == 148
+        assert p["venue"] == "ICLR 2025"
+        assert p["publication_status"] == "accepted"
+
+
+def test_phase7_sandboxed_coding_challenges_and_mastery_promotion(seeded_db: Path) -> None:
+    # 1. Security policy MUST reject forbidden imports, builtins, and dunder escapes
+    assert validate_code_ast("import os\ndef f(): pass")[0] is False
+    assert validate_code_ast("def f(): return open('/etc/passwd')")[0] is False
+    assert validate_code_ast("def f(): return ().__class__.__bases__")[0] is False
+
+    # Infinite loop must be killed cleanly by 3s timeout
+    timeout_res = run_coding_challenge(None, "online_softmax", "def online_softmax(xs):\n    while True:\n        pass", promote_mastery=False)
+    assert timeout_res["passed"] is False
+    assert "timed out" in (timeout_res["error"] or "").lower()
+
+    # 2. Seed topic at `principle_explainable` and pass Lv.4 coding challenge via FastAPI -> promotes to `applicable`
+    with db_session(seeded_db) as conn:
+        topic_id = int(
+            conn.execute("SELECT id FROM tech_topics WHERE slug = 'kv-cache-flash-paged-attention'").fetchone()["id"]
+        )
+        conn.execute(
+            """
+            INSERT INTO skill_states (user_id, topic_id, current_state, peak_state, updated_at)
+            VALUES ('owner', ?, 'principle_explainable', 'principle_explainable', '2026-12-15T00:00:00+00:00')
+            ON CONFLICT(user_id, topic_id) DO UPDATE SET current_state='principle_explainable', peak_state='principle_explainable'
+            """,
+            (topic_id,),
+        )
+
+    app = create_app(db_path=seeded_db, enable_lifespan=False)
+    client = TestClient(app)
+    chal_list = client.get("/api/v1/coding-challenges").json()["challenges"]
+    assert len(chal_list) == 5
+
+    ref_code = next(c.reference_solution for c in CHALLENGES if c.slug == "online_softmax")
+    run_resp = client.post(
+        "/api/v1/coding-challenges/online_softmax/run",
+        json={"code": ref_code, "promote_mastery": True},
+    )
+    assert run_resp.status_code == 200
+    body = run_resp.json()
+    assert body["passed"] is True
+    assert body["passed_count"] == body["total_tests"]
+    assert body["mastery_update"]["current_state"] == "applicable"

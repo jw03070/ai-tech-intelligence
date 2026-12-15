@@ -1,4 +1,4 @@
-"""Idempotent loader for Wave 1 Study Curriculum & Assessment Question Banks."""
+"""Idempotent loader for Wave 1 & Wave 2 Study Curriculum (24 Topics) & Question Banks."""
 
 from __future__ import annotations
 
@@ -12,10 +12,12 @@ TRACK_MODULES = (
     "workers.seeds.track_core",
     "workers.seeds.track_apps",
     "workers.seeds.track_systems",
+    "workers.seeds.wave2_core",
+    "workers.seeds.wave2_apps",
 )
 
 
-def seed_wave1_curriculum(db_path: Path | None = None) -> dict[str, int]:
+def seed_all_curriculum(db_path: Path | None = None) -> dict[str, int]:
     docs_loaded = 0
     questions_loaded = 0
     tracks_loaded = 0
@@ -40,3 +42,8 @@ def seed_wave1_curriculum(db_path: Path | None = None) -> dict[str, int]:
         "documents_loaded": docs_loaded,
         "questions_loaded": questions_loaded,
     }
+
+
+def seed_wave1_curriculum(db_path: Path | None = None) -> dict[str, int]:
+    """Backward-compatible alias loading the full 24-topic Wave 1 + Wave 2 curriculum."""
+    return seed_all_curriculum(db_path)

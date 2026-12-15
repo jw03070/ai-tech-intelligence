@@ -25,6 +25,7 @@ from apps.api.services.assessment_service import (
     start_assessment_session,
     submit_assessment_answers,
 )
+from apps.api.services.code_runner import list_coding_challenges, run_coding_challenge
 from apps.api.services.commute_and_portfolio import (
     build_offline_commute_pack,
     export_notion_markdown_bundle,
@@ -40,8 +41,14 @@ from apps.api.services.insight_service import (
 from apps.api.services.study_service import approve_class_b_draft, revert_study_document
 from workers.agents.analyst import analyze_radar_item_tier2, import_workspace_queue_bundle
 from workers.collectors.models import CollectedRawItem, extract_arxiv_id, normalize_url
+from workers.collectors.tier2 import enrich_papers_via_openalex_and_s2, run_tier2_collection_and_enrichment
 from workers.pipeline.ranker_and_ingestor import ingest_collected_items, run_windowed_catchup_collection
 from workers.seeds.loader import seed_wave1_curriculum
+
+
+class RunCodingChallengeRequest(BaseModel):
+    code: str = Field(min_length=5, max_length=8000)
+    promote_mastery: bool = True
 
 
 @asynccontextmanager
@@ -771,10 +778,116 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    # ------------------------- Coding Challenges (Sandboxed Lv.4) -------------------------
+    @app.get("/api/v1/coding-challenges")
+    def get_coding_challenges() -> dict[str, Any]:
+        return {"challenges": list_coding_challenges()}
+
+    @app.post("/api/v1/coding-challenges/{challenge_slug}/run")
+    def run_coding_challenge_api(challenge_slug: str, req: RunCodingChallengeRequest) -> dict[str, Any]:
+        with _db() as conn:
+            try:
+                return run_coding_challenge(
+                    conn=conn,
+                    challenge_slug=challenge_slug,
+                    user_code=req.code,
+                    promote_mastery=req.promote_mastery,
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    # ------------------------- 24-Topic Prerequisite Graph (DAG) -------------------------
+    @app.get("/api/v1/topics/graph")
+    def get_topics_prerequisite_graph() -> dict[str, Any]:
+        with _db() as conn:
+            topics = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT tt.id, tt.slug, tt.name_ko, tt.domain_code, tt.domain_label,
+                           tt.module_code, tt.seed_wave, tt.is_flagship,
+                           COALESCE(ss.current_state, 'unstarted') AS mastery_state,
+                           (SELECT COUNT(*) FROM study_documents sd WHERE sd.topic_id = tt.id) AS docs_count,
+                           (SELECT COUNT(*) FROM questions q WHERE q.topic_id = tt.id AND q.approval_status = 'approved') AS questions_count
+                    FROM tech_topics tt
+                    LEFT JOIN skill_states ss ON ss.topic_id = tt.id AND ss.user_id = 'owner'
+                    ORDER BY tt.seed_wave ASC, tt.id ASC
+                    """
+                ).fetchall()
+            ]
+            edges = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT s.slug AS source_slug, t.slug AS target_slug,
+                           tr.relation_type, tr.rationale_ko
+                    FROM topic_relations tr
+                    JOIN tech_topics s ON s.id = tr.source_topic_id
+                    JOIN tech_topics t ON t.id = tr.target_topic_id
+                    WHERE tr.governance_status = 'approved'
+                    ORDER BY tr.id ASC
+                    """
+                ).fetchall()
+            ]
+
+        lines = [
+            "flowchart LR",
+            "  classDef mastered fill:#065f46,stroke:#34d399,color:#ecfdf5,stroke-width:2px;",
+            "  classDef progress fill:#1e3a8a,stroke:#60a5fa,color:#eff6ff,stroke-width:1.5px;",
+            "  classDef review fill:#7c2d12,stroke:#fb923c,color:#fff7ed,stroke-width:2px;",
+            "  classDef unstarted fill:#1e293b,stroke:#64748b,color:#e2e8f0,stroke-width:1px;",
+        ]
+        node_ids: dict[str, str] = {}
+        for idx, t in enumerate(topics, start=1):
+            nid = f"T{idx}"
+            node_ids[t["slug"]] = nid
+            short_title = t["name_ko"].split("(")[0].strip()[:22]
+            safe_label = short_title.replace('"', "'")
+            lines.append(f'  {nid}["{t["module_code"]}: {safe_label}"]')
+            st = t["mastery_state"]
+            if st in ("applicable", "research_ready"):
+                lines.append(f"  class {nid} mastered")
+            elif st == "review_needed":
+                lines.append(f"  class {nid} review")
+            elif st in ("studying", "concept_understood", "principle_explainable"):
+                lines.append(f"  class {nid} progress")
+            else:
+                lines.append(f"  class {nid} unstarted")
+
+        for e in edges:
+            src = node_ids.get(e["source_slug"])
+            dst = node_ids.get(e["target_slug"])
+            if src and dst:
+                arrow = "-->" if e["relation_type"] == "prerequisite" else "-.->"
+                lines.append(f"  {src} {arrow} {dst}")
+
+        return {
+            "nodes": topics,
+            "edges": edges,
+            "mermaid": "\n".join(lines),
+            "summary": {
+                "total_topics": len(topics),
+                "wave1_topics": sum(1 for t in topics if t["seed_wave"] == 1),
+                "wave2_topics": sum(1 for t in topics if t["seed_wave"] == 2),
+                "topics_with_docs": sum(1 for t in topics if t["docs_count"] > 0),
+                "total_relations": len(edges),
+            },
+        }
+
     # ------------------------- Admin Jobs & Queue Import -------------------------
     @app.post("/api/v1/admin/jobs/catchup")
     async def trigger_catchup(force_all: bool = False) -> dict[str, Any]:
         return await run_windowed_catchup_collection(db_path=db_path, force_all=force_all)
+
+    @app.post("/api/v1/admin/jobs/enrich")
+    def trigger_tier2_enrich(include_collect: bool = True, enrich_limit: int = 12) -> dict[str, Any]:
+        if include_collect:
+            return run_tier2_collection_and_enrichment(
+                db_path=db_path,
+                limit_per_source=8,
+                enrich_limit=enrich_limit,
+            )
+        return enrich_papers_via_openalex_and_s2(db_path=db_path, limit=enrich_limit)
 
     @app.post("/api/v1/admin/jobs/analyze-radar/{radar_id}")
     async def trigger_tier2_analysis(radar_id: int) -> dict[str, Any]:
