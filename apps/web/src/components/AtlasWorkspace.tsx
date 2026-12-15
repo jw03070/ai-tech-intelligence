@@ -3,8 +3,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Award,
+  BookMarked,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardCheck,
   Code2,
   Database,
@@ -14,6 +17,7 @@ import {
   GitBranch,
   Home,
   Layers,
+  Lightbulb,
   Mic,
   MicOff,
   Moon,
@@ -29,10 +33,12 @@ import {
   Sun,
   Terminal,
   Volume2,
+  X,
 } from "lucide-react";
 
 import CommuteAudioBar, { type AudioTrackItem } from "@/components/CommuteAudioBar";
 import MarkdownRenderer from "@/components/MarkdownRenderer";
+import { AI_GLOSSARY } from "@/lib/glossary";
 import {
   enqueueOfflineEvent,
   flushOfflineOutboxToServer,
@@ -198,6 +204,14 @@ interface TopicGraphPayload {
   };
 }
 
+const LEVEL_LABELS_KO: Record<number, string> = {
+  1: "Lv.1 쉬운 그림·비유",
+  2: "Lv.2 핵심 개념",
+  3: "Lv.3 심화(수식·코드)",
+  4: "Lv.4 실전 설계",
+  5: "Lv.5 연구·논문",
+};
+
 export default function AtlasWorkspace() {
   const [tab, setTab] = useState<TabId>("home");
   const [darkMode, setDarkMode] = useState(true);
@@ -214,7 +228,7 @@ export default function AtlasWorkspace() {
 
   const [topics, setTopics] = useState<TopicSummary[]>([]);
   const [selectedTopicSlug, setSelectedTopicSlug] = useState("attention-gqa-mla-rope");
-  const [selectedLevel, setSelectedLevel] = useState(3);
+  const [selectedLevel, setSelectedLevel] = useState(1);
   const [studyPayload, setStudyPayload] = useState<StudyDocumentPayload | null>(null);
 
   const [insights, setInsights] = useState<{ latest_daily?: any; latest_weekly?: any }>({});
@@ -244,7 +258,10 @@ export default function AtlasWorkspace() {
   const [enrichingTier2, setEnrichingTier2] = useState(false);
   const [masteryWaveFilter, setMasteryWaveFilter] = useState<"all" | "1" | "2">("all");
   const [topicGraph, setTopicGraph] = useState<TopicGraphPayload | null>(null);
-  const [showDagGraph, setShowDagGraph] = useState(true);
+  const [showDagGraph, setShowDagGraph] = useState(false);
+  const [showCodingLab, setShowCodingLab] = useState(false);
+  const [glossaryOpen, setGlossaryOpen] = useState(false);
+  const [glossaryQuery, setGlossaryQuery] = useState("");
 
   // Sandboxed Coding Challenge Lab State (Phase 7)
   const [challenges, setChallenges] = useState<CodingChallengeItem[]>([]);
@@ -419,7 +436,7 @@ export default function AtlasWorkspace() {
     });
     listOfflineOutbox().then((o) => setPendingOutboxCount(o.length));
     refreshAllOnline();
-    loadStudy("attention-gqa-mla-rope", 3);
+    loadStudy("attention-gqa-mla-rope", 1);
   }, [refreshAllOnline, loadStudy]);
 
   const handleSyncCommutePack = async () => {
@@ -823,12 +840,12 @@ export default function AtlasWorkspace() {
           <nav className="hidden lg:flex items-center gap-1">
             {(
               [
-                ["home", "Home & Briefing", Home],
-                ["radar", "Radar", Radar],
-                ["study", "Study Desk", BookOpen],
-                ["review", "Assessment & Mastery", Award],
-                ["insights", "Insights & Diffs", FileDiff],
-                ["portfolio", "Portfolio (Class C)", ShieldCheck],
+                ["home", "홈 · 입문", Home],
+                ["study", "쉬운 학습실", BookOpen],
+                ["radar", "최신 AI 뉴스", Radar],
+                ["review", "퀴즈 · 복습", Award],
+                ["insights", "주간 정리", FileDiff],
+                ["portfolio", "내 노트 공개", ShieldCheck],
               ] as const
             ).map(([id, label, Icon]) => (
               <button
@@ -853,29 +870,31 @@ export default function AtlasWorkspace() {
           </nav>
 
           <div className="flex items-center gap-2">
-            {dashboard && (
-              <span className="hidden xl:inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400">
-                LLM Quota 5h: {dashboard.llm_budget.used_5h}/{dashboard.llm_budget.limit_5h} · 24h:{" "}
-                {dashboard.llm_budget.used_24h}/{dashboard.llm_budget.limit_24h}
-              </span>
-            )}
+            <button
+              type="button"
+              onClick={() => setGlossaryOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500/25"
+            >
+              <BookMarked className="w-3.5 h-3.5" />
+              <span>쉬운 용어 사전</span>
+            </button>
             <button
               type="button"
               onClick={handleTier2Enrich}
               disabled={enrichingTier2 || isOffline}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-sky-500/50 disabled:opacity-40"
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-sky-500/50 disabled:opacity-40"
             >
               <Database className={`w-3.5 h-3.5 ${enrichingTier2 ? "animate-pulse text-sky-400" : ""}`} />
-              <span className="hidden md:inline">Tier 2 인용 보강</span>
+              <span className="hidden md:inline">인용 보강</span>
             </button>
             <button
               type="button"
               onClick={handleManualCatchup}
               disabled={catchingUp || isOffline}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/50 disabled:opacity-40"
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/50 disabled:opacity-40"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${catchingUp ? "animate-spin text-emerald-400" : ""}`} />
-              <span className="hidden sm:inline">Catch-up 수집</span>
+              <span className="hidden md:inline">최신 뉴스 수집</span>
             </button>
             <button
               type="button"
@@ -900,12 +919,82 @@ export default function AtlasWorkspace() {
         {/* ================= HOME & BRIEFING TAB ================= */}
         {tab === "home" && (
           <div className="space-y-6">
+            {/* Beginner-First 1-Minute Visual Start Hero */}
+            <div className="p-5 rounded-2xl bg-gradient-to-br from-emerald-500/15 via-sky-500/10 to-indigo-500/10 border border-emerald-500/35 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold">
+                    👋 처음 보시나요? 1분 그림·비유로 시작하는 핵심 AI 입문
+                  </h2>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-0.5">
+                    어려운 수식·코드 없이 쉬운 일상 비유와 그림으로 먼저 이해하고, 궁금할 때만 심화(Lv.3)를 펼쳐 보세요.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab("study")}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
+                >
+                  24개 전체 쉬운 교재 보기 →
+                </button>
+              </div>
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {[
+                  {
+                    slug: "attention-gqa-mla-rope",
+                    emoji: "🧠",
+                    title: "AI가 긴 글을 기억하는 비법",
+                    desc: "대화 메모장을 90% 압축하는 원리 (MLA)",
+                  },
+                  {
+                    slug: "hybrid-agentic-rag-graphrag",
+                    emoji: "📚",
+                    title: "오픈북 AI 검색 (RAG)",
+                    desc: "거짓말 줄이고 최신 자료 찾아 답하기",
+                  },
+                  {
+                    slug: "quantization-algorithms-fp8-spinquant",
+                    emoji: "⚖️",
+                    title: "거대 AI 1/4 다이어트",
+                    desc: "똑똑함 유지하며 메모리 75% 줄이기",
+                  },
+                  {
+                    slug: "indirect-prompt-injection-guardrails",
+                    emoji: "🛡️",
+                    title: "AI 해킹 막는 보안 원칙",
+                    desc: "숨겨진 악성 명령 차단하는 3가지 규칙",
+                  },
+                ].map((card) => (
+                  <button
+                    key={card.slug}
+                    type="button"
+                    onClick={() => {
+                      setSelectedTopicSlug(card.slug);
+                      setSelectedLevel(1);
+                      loadStudy(card.slug, 1);
+                      setTab("study");
+                    }}
+                    className="text-left p-3.5 rounded-xl bg-white/90 dark:bg-zinc-950/85 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500 transition-all shadow-sm"
+                  >
+                    <div className="text-lg mb-1">{card.emoji}</div>
+                    <div className="text-xs font-bold">{card.title}</div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 leading-snug">
+                      {card.desc}
+                    </div>
+                    <div className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 mt-2">
+                      Lv.1 그림 가이드 열기 →
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               {[
-                { label: "수집된 Radar 연구·릴리스", value: dashboard?.counts.radar_items ?? radarItems.length, sub: "Tier 1+2 0-LLM 수집" },
-                { label: "고밀도 Study 교재", value: dashboard?.counts.study_documents ?? 63, sub: "24/24 토픽 · G1~G5 통과" },
-                { label: "검증 평가 문제은행", value: dashboard?.counts.questions ?? 134, sub: "객관식·계산·구술 + 코딩 랩" },
-                { label: "Class B 승인 대기 Diff", value: dashboard?.counts.pending_class_b_drafts ?? pendingDrafts.length, sub: "사용자 1-Click 검토" },
+                { label: "최신 AI 논문·뉴스", value: dashboard?.counts.radar_items ?? radarItems.length, sub: "자동 수집 · 무료 $0" },
+                { label: "쉬운 입문 + 심화 교재", value: dashboard?.counts.study_documents ?? 84, sub: "24개 전 토픽 Lv.1 그림 완비" },
+                { label: "복습 퀴즈 문항", value: dashboard?.counts.questions ?? 134, sub: "객관식·단답·구술 채점" },
+                { label: "승인 대기 수정안", value: dashboard?.counts.pending_class_b_drafts ?? pendingDrafts.length, sub: "검토 후 1-Click 반영" },
               ].map((stat) => (
                 <div
                   key={stat.label}
@@ -947,26 +1036,26 @@ export default function AtlasWorkspace() {
               <div className="space-y-4">
                 <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-3">
-                    Wave 1 대표 시범 토픽 (Lv.1~5 완비)
+                    인기 핵심 주제 (쉬운 Lv.1부터)
                   </h3>
                   <div className="space-y-2">
                     {[
-                      { slug: "attention-gqa-mla-rope", title: "MLA 행렬 흡수 & RoPE 장문 확장", tag: "LLM Core" },
-                      { slug: "hybrid-agentic-rag-graphrag", title: "Hybrid/Agentic RAG & GraphRAG 손익", tag: "LLM Apps" },
-                      { slug: "kv-cache-flash-paged-attention", title: "KV Cache · Flash/Paged/RadixAttention", tag: "AI Systems" },
+                      { slug: "attention-gqa-mla-rope", title: "AI가 긴 글을 기억하는 비법 (MLA·RoPE)", tag: "핵심 원리" },
+                      { slug: "hybrid-agentic-rag-graphrag", title: "최신 자료 찾아 답하는 AI (RAG)", tag: "실무 활용" },
+                      { slug: "kv-cache-flash-paged-attention", title: "AI 속도를 3배 높이는 마법 (FlashAttention)", tag: "속도·시스템" },
                     ].map((f) => (
                       <button
                         key={f.slug}
                         type="button"
                         onClick={() => {
                           setSelectedTopicSlug(f.slug);
-                          setSelectedLevel(3);
-                          loadStudy(f.slug, 3);
+                          setSelectedLevel(1);
+                          loadStudy(f.slug, 1);
                           setTab("study");
                         }}
                         className="w-full text-left p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/60 transition-colors"
                       >
-                        <div className="text-[10px] font-mono text-emerald-500">{f.tag} · Lv.1~5</div>
+                        <div className="text-[10px] font-mono text-emerald-500">{f.tag} · Lv.1 그림 → Lv.5</div>
                         <div className="text-xs font-semibold mt-0.5">{f.title}</div>
                       </button>
                     ))}
@@ -1163,7 +1252,8 @@ export default function AtlasWorkspace() {
                           type="button"
                           onClick={() => {
                             setSelectedTopicSlug(tag);
-                            loadStudy(tag, 3);
+                            setSelectedLevel(1);
+                            loadStudy(tag, 1);
                             setTab("study");
                           }}
                           className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/20"
@@ -1210,9 +1300,9 @@ export default function AtlasWorkspace() {
                           type="button"
                           onClick={() => {
                             setSelectedTopicSlug(t.slug);
-                            const bestLv = t.available_levels.includes(3)
-                              ? 3
-                              : t.available_levels[0] || 3;
+                            const bestLv = t.available_levels.includes(1)
+                              ? 1
+                              : t.available_levels[0] || 1;
                             setSelectedLevel(bestLv);
                             loadStudy(t.slug, bestLv);
                           }}
@@ -1253,7 +1343,7 @@ export default function AtlasWorkspace() {
               {studyPayload ? (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-zinc-200 dark:border-zinc-800">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       {[1, 2, 3, 4, 5].map((lv) => {
                         const hasLv = studyPayload.available_levels.includes(lv);
                         return (
@@ -1265,36 +1355,32 @@ export default function AtlasWorkspace() {
                               setSelectedLevel(lv);
                               loadStudy(studyPayload.topic.slug, lv);
                             }}
-                            className={`px-2.5 py-1 rounded-lg text-xs font-mono font-semibold transition-colors ${
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
                               studyPayload.document?.level === lv
-                                ? "bg-emerald-500 text-zinc-950"
+                                ? "bg-emerald-500 text-zinc-950 shadow-sm"
                                 : hasLv
                                 ? "bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700"
                                 : "opacity-30 cursor-not-allowed bg-zinc-100 dark:bg-zinc-900"
                             }`}
                           >
-                            Lv.{lv}
+                            {LEVEL_LABELS_KO[lv]}
                           </button>
                         );
                       })}
                     </div>
 
                     <div className="flex items-center gap-2">
-                      {studyPayload.document && (
-                        <>
-                          <span
-                            className={`text-[10px] px-2 py-0.5 rounded-full border font-medium ${
-                              studyPayload.document.human_verified
-                                ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-                                : "bg-amber-500/15 text-amber-300 border-amber-500/30"
-                            }`}
-                          >
-                            {studyPayload.document.human_verified ? "Human Verified (Class C)" : "AI Seed Draft · 미검토"}
-                          </span>
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-300 border border-teal-500/30">
-                            G1~G5 통과 v{studyPayload.document.version_num}
-                          </span>
-                        </>
+                      {studyPayload.document && studyPayload.document.level >= 3 && studyPayload.available_levels.includes(1) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedLevel(1);
+                            loadStudy(studyPayload.topic.slug, 1);
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-300 border border-sky-500/35 hover:bg-sky-500/25 font-semibold"
+                        >
+                          <Lightbulb className="w-3.5 h-3.5" /> 어려우신가요? 쉬운 그림(Lv.1)으로 보기
+                        </button>
                       )}
                     </div>
                   </div>
@@ -1325,7 +1411,35 @@ export default function AtlasWorkspace() {
                         </button>
                       </div>
 
-                      <MarkdownRenderer content={studyPayload.document.body_markdown} />
+                      <MarkdownRenderer
+                        content={studyPayload.document.body_markdown}
+                        enableGlossary={true}
+                        visualCards={studyPayload.document.level === 1}
+                      />
+
+                      {/* Friendly Optional Deep-Dive Expansion CTA at bottom of Lv.1/Lv.2 */}
+                      {studyPayload.document.level < 3 && studyPayload.available_levels.includes(3) && (
+                        <div className="mt-6 p-4 rounded-2xl bg-gradient-to-r from-indigo-500/10 to-emerald-500/10 border border-indigo-500/30 flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <div className="text-xs font-bold">
+                              ✨ 쉬운 그림으로 감이 잡히셨나요?
+                            </div>
+                            <p className="text-[11px] text-zinc-600 dark:text-zinc-300 mt-0.5">
+                              원하실 때만 버튼을 눌러 실제 수식·코드·엔지니어링 심화(Lv.3)를 펼쳐 보실 수 있습니다.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedLevel(3);
+                              loadStudy(studyPayload.topic.slug, 3);
+                            }}
+                            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-500 text-white hover:bg-indigo-400"
+                          >
+                            심화 설명(수식·코드) 펼쳐 보기 →
+                          </button>
+                        </div>
+                      )}
                     </>
                   ) : (
                     <div className="p-6 text-center rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
@@ -1365,7 +1479,8 @@ export default function AtlasWorkspace() {
                               type="button"
                               onClick={() => {
                                 setSelectedTopicSlug(p.slug);
-                                loadStudy(p.slug, 3);
+                                setSelectedLevel(1);
+                                loadStudy(p.slug, 1);
                               }}
                               className="w-full text-left p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/50 text-[11px]"
                             >
@@ -1386,7 +1501,8 @@ export default function AtlasWorkspace() {
                               type="button"
                               onClick={() => {
                                 setSelectedTopicSlug(d.slug);
-                                loadStudy(d.slug, 3);
+                                setSelectedLevel(1);
+                                loadStudy(d.slug, 1);
                               }}
                               className="w-full text-left p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-sky-500/50 text-[11px]"
                             >
@@ -1653,7 +1769,7 @@ export default function AtlasWorkspace() {
               </div>
             )}
 
-            {/* Sandboxed Python Coding Challenge Lab (Lv.4 -> applicable promotion) */}
+            {/* Collapsible Sandboxed Python Coding Challenge Lab (Optional Advanced Practice) */}
             {challenges.length > 0 && (
               <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/70 border border-emerald-500/30 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1661,19 +1777,33 @@ export default function AtlasWorkspace() {
                     <div className="flex items-center gap-2">
                       <Terminal className="w-4 h-4 text-emerald-400" />
                       <h2 className="text-sm font-bold">
-                        Sandboxed Python 코딩 챌린지 랩 (Lv.4 단위 테스트 통과 → 응용 가능 승격)
+                        (선택 심화) Python 알고리즘 코딩 챌린지 랩
                       </h2>
                     </div>
                     <p className="text-xs text-zinc-500 mt-0.5">
-                      AST 허용 목록(순수 알고리즘·math만 허용, OS/IO/네트워크 차단) + 3초 타임아웃 격리 서브프로세스로 안전 채점합니다.
+                      개념에 익숙해진 뒤 직접 코드를 짜고 테스트해 보고 싶을 때 펼쳐서 사용하세요.
                     </p>
                   </div>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                    AST Allowlist · 3.0s Timeout · $0 Local
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowCodingLab((v) => !v)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 hover:bg-emerald-500/20"
+                  >
+                    {showCodingLab ? (
+                      <>
+                        <ChevronUp className="w-3.5 h-3.5" /> 코딩 랩 접기
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="w-3.5 h-3.5" /> 심화 코딩 랩 펼치기 (5문제)
+                      </>
+                    )}
+                  </button>
                 </div>
 
-                <div className="flex flex-wrap gap-1.5">
+                {showCodingLab && (
+                  <>
+                    <div className="flex flex-wrap gap-1.5">
                   {challenges.map((c) => {
                     const active = c.slug === selectedChallengeSlug;
                     return (
@@ -1822,6 +1952,8 @@ export default function AtlasWorkspace() {
                     </div>
                   );
                 })()}
+                  </>
+                )}
               </div>
             )}
 
@@ -2052,14 +2184,75 @@ export default function AtlasWorkspace() {
         )}
       </main>
 
+      {/* Searchable Plain-Korean AI Glossary Modal Drawer */}
+      {glossaryOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setGlossaryOpen(false)}
+        >
+          <div
+            className="w-full sm:max-w-2xl max-h-[82vh] rounded-t-3xl sm:rounded-2xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-col overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <BookMarked className="w-4 h-4 text-emerald-500" />
+                <h2 className="text-sm font-bold">쉬운 AI 용어 사전 ({AI_GLOSSARY.length}개 핵심 단어)</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGlossaryOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-zinc-200 dark:hover:bg-zinc-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-3 border-b border-zinc-200 dark:border-zinc-800">
+              <div className="relative">
+                <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  value={glossaryQuery}
+                  onChange={(e) => setGlossaryQuery(e.target.value)}
+                  placeholder="모르는 단어 검색 (예: KV 캐시, RAG, LoRA, 양자화, MCP...)"
+                  className="w-full pl-9 pr-3 py-2 rounded-xl text-xs bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800"
+                />
+              </div>
+            </div>
+            <div className="p-4 overflow-y-auto space-y-2.5">
+              {AI_GLOSSARY.filter((g) => {
+                if (!glossaryQuery.trim()) return true;
+                const q = glossaryQuery.toLowerCase();
+                return (
+                  g.label.toLowerCase().includes(q) ||
+                  g.shortKo.toLowerCase().includes(q) ||
+                  g.aliases.some((a) => a.toLowerCase().includes(q))
+                );
+              }).map((g) => (
+                <div
+                  key={g.key}
+                  className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800 space-y-1.5"
+                >
+                  <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{g.label}</div>
+                  <p className="text-xs text-zinc-700 dark:text-zinc-200 leading-relaxed">{g.shortKo}</p>
+                  <div className="text-[11px] text-sky-700 dark:text-sky-300 bg-sky-500/10 px-2.5 py-1.5 rounded-lg">
+                    💡 <strong>쉬운 비유:</strong> {g.analogyKo}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Mobile Bottom 4-Tab Bar (< 1024px) */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md grid grid-cols-4">
         {(
           [
-            ["home", "Briefing", Home],
-            ["radar", "Radar", Radar],
-            ["study", "Study", BookOpen],
-            ["review", "Review", Award],
+            ["home", "홈·입문", Home],
+            ["study", "쉬운 학습", BookOpen],
+            ["radar", "AI 뉴스", Radar],
+            ["review", "퀴즈", Award],
           ] as const
         ).map(([id, label, Icon]) => (
           <button

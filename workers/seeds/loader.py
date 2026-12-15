@@ -14,6 +14,7 @@ TRACK_MODULES = (
     "workers.seeds.track_systems",
     "workers.seeds.wave2_core",
     "workers.seeds.wave2_apps",
+    "workers.seeds.lv1_visual_guides",
 )
 
 

@@ -63,7 +63,7 @@ def seeded_db(tmp_path: Path) -> Path:
     assert counts["relations"] == 24
     assert counts["sources"] == 6
     all_seed = seed_wave1_curriculum(db_file)
-    assert all_seed["documents_loaded"] == 63
+    assert all_seed["documents_loaded"] >= 84
     assert all_seed["questions_loaded"] >= 134
     return db_file
 
@@ -471,9 +471,11 @@ def test_phase7_all_24_topics_wave1_and_wave2_complete(seeded_db: Path) -> None:
         failed_docs = conn.execute("SELECT COUNT(*) AS c FROM document_versions WHERE gates_passed = 0").fetchone()["c"]
         total_q = conn.execute("SELECT COUNT(*) AS c FROM questions WHERE approval_status = 'approved'").fetchone()["c"]
 
+        lv1_count = conn.execute("SELECT COUNT(*) AS c FROM study_documents WHERE level = 1").fetchone()["c"]
         assert total_topics == 24
         assert covered == 24
-        assert total_docs == 63
+        assert lv1_count == 24
+        assert total_docs == 84
         assert failed_docs == 0
         assert total_q >= 134
 
