@@ -1,0 +1,55 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    font-family: "Pretendard Variable", "Inter", system-ui, -apple-system, sans-serif;
+  }
+  code, pre {
+    font-family: "JetBrains Mono", Consolas, monospace;
+  }
+}
+
+.atlas-prose h1 {
+  @apply text-2xl font-bold tracking-tight mt-2 mb-4 pb-2 border-b border-zinc-200 dark:border-zinc-800;
+}
+.atlas-prose h2 {
+  @apply text-lg font-semibold mt-7 mb-3 text-zinc-900 dark:text-zinc-100;
+}
+.atlas-prose h3 {
+  @apply text-base font-semibold mt-5 mb-2 text-zinc-800 dark:text-zinc-200;
+}
+.atlas-prose p {
+  @apply leading-7 mb-3.5 text-[15px] text-zinc-700 dark:text-zinc-300;
+}
+.atlas-prose ul, .atlas-prose ol {
+  @apply pl-5 mb-4 space-y-1.5 text-[15px] text-zinc-700 dark:text-zinc-300;
+}
+.atlas-prose ul {
+  @apply list-disc;
+}
+.atlas-prose ol {
+  @apply list-decimal;
+}
+.atlas-prose blockquote {
+  @apply border-l-2 border-emerald-500/60 bg-emerald-500/5 px-4 py-2.5 my-4 rounded-r-lg text-sm text-zinc-700 dark:text-zinc-300;
+}
+.atlas-prose table {
+  @apply w-full border-collapse my-4 text-xs sm:text-sm overflow-x-auto block;
+}
+.atlas-prose th {
+  @apply text-left font-semibold px-3 py-2 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800;
+}
+.atlas-prose td {
+  @apply px-3 py-2 border border-zinc-200 dark:border-zinc-800 align-top;
+}
+.atlas-prose :not(pre) > code {
+  @apply px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-[13px] text-emerald-700 dark:text-emerald-300;
+}
+.atlas-prose hr {
+  @apply my-6 border-zinc-200 dark:border-zinc-800;
+}
+.katex-display {
+  @apply overflow-x-auto py-2 my-3;
+}

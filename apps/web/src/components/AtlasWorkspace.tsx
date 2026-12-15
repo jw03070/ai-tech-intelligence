@@ -1,0 +1,1733 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Award,
+  BookOpen,
+  CheckCircle2,
+  ClipboardCheck,
+  ExternalLink,
+  FileDiff,
+  Filter,
+  GitBranch,
+  Home,
+  Layers,
+  Mic,
+  MicOff,
+  Moon,
+  PlusCircle,
+  Radar,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+  Volume2,
+} from "lucide-react";
+
+import CommuteAudioBar, { type AudioTrackItem } from "@/components/CommuteAudioBar";
+import MarkdownRenderer from "@/components/MarkdownRenderer";
+import {
+  enqueueOfflineEvent,
+  flushOfflineOutboxToServer,
+  hashOfflineChoice,
+  listOfflineOutbox,
+  loadCommutePackOffline,
+  registerAtlasServiceWorker,
+  saveCommutePackOffline,
+} from "@/lib/offlineDb";
+import type {
+  ClassBDraft,
+  CommutePack,
+  RadarItem,
+  StudyDocumentPayload,
+  TopicSummary,
+} from "@/lib/types";
+
+type TabId = "home" | "radar" | "study" | "review" | "insights" | "portfolio";
+
+const EVIDENCE_BADGE_STYLES: Record<string, { label: string; cls: string }> = {
+  verified_fact: {
+    label: "Verified Fact",
+    cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+  },
+  author_claim: {
+    label: "Author Claim / Preprint",
+    cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+  },
+  community_report: {
+    label: "Community Report",
+    cls: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30",
+  },
+  ai_interpretation: {
+    label: "AI Interpretation",
+    cls: "bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30",
+  },
+  verification_failed: {
+    label: "Disputed / Failed",
+    cls: "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30",
+  },
+};
+
+const MASTERY_BADGE_STYLES: Record<string, string> = {
+  unstarted: "bg-zinc-500/15 text-zinc-600 dark:text-zinc-400 border-zinc-500/30",
+  studying: "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30",
+  concept_understood: "bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30",
+  principle_explainable: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+  applicable: "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30",
+  research_ready: "bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30",
+  review_needed: "bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/40",
+};
+
+function EvidenceBadge({ badge }: { badge: string }) {
+  const cfg = EVIDENCE_BADGE_STYLES[badge] || EVIDENCE_BADGE_STYLES.author_claim;
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${cfg.cls}`}>
+      {cfg.label}
+    </span>
+  );
+}
+
+interface DashboardData {
+  counts: {
+    radar_items: number;
+    study_documents: number;
+    questions: number;
+    pending_class_b_drafts: number;
+  };
+  mastery_distribution: Record<string, number>;
+  llm_budget: {
+    hard_cost_cap_usd: number;
+    used_5h: number;
+    limit_5h: number;
+    used_24h: number;
+    limit_24h: number;
+    workspace_queue_pending: number;
+  };
+  latest_briefing: {
+    id: number;
+    slug: string;
+    title: string;
+    audio_url: string;
+    spoken_preview: string;
+  };
+  top_radar: RadarItem[];
+  due_reviews: Array<{
+    id: number;
+    trigger_reason: string;
+    due_at: string;
+    topic_slug: string;
+    topic_name_ko: string;
+  }>;
+}
+
+interface QuizSessionState {
+  assessment_id: number;
+  topic_slug: string;
+  topic_name_ko: string;
+  target_level: number;
+  mode: string;
+  questions: Array<{
+    id: number;
+    level: number;
+    question_type: string;
+    prompt_ko: string;
+    options: string[];
+  }>;
+}
+
+interface GradedResult {
+  assessment_id: number;
+  total_score: number;
+  passed: boolean;
+  attempts: Array<{
+    attempt_id: number;
+    question_id: number;
+    score: number;
+    confidence: number;
+    checkpoints: Array<{ id: string; concept: string; weight: number; passed: boolean }>;
+    misconceptions: string[];
+    feedback_ko: string;
+    correct_answer: string;
+  }>;
+  skill_state: {
+    current_state: string;
+    current_state_ko: string;
+    peak_state: string;
+    next_review_in_days: number;
+    weak_prerequisite_slugs: string[];
+  };
+}
+
+export default function AtlasWorkspace() {
+  const [tab, setTab] = useState<TabId>("home");
+  const [darkMode, setDarkMode] = useState(true);
+  const [isOffline, setIsOffline] = useState(false);
+  const [toast, setToast] = useState<string>("");
+
+  // Core Data States
+  const [dashboard, setDashboard] = useState<DashboardData | null>(null);
+  const [radarItems, setRadarItems] = useState<RadarItem[]>([]);
+  const [radarQuery, setRadarQuery] = useState("");
+  const [radarTypeFilter, setRadarTypeFilter] = useState("");
+  const [clipOpen, setClipOpen] = useState(false);
+  const [clipForm, setClipForm] = useState({ url: "", title: "", notes: "" });
+
+  const [topics, setTopics] = useState<TopicSummary[]>([]);
+  const [selectedTopicSlug, setSelectedTopicSlug] = useState("attention-gqa-mla-rope");
+  const [selectedLevel, setSelectedLevel] = useState(3);
+  const [studyPayload, setStudyPayload] = useState<StudyDocumentPayload | null>(null);
+
+  const [insights, setInsights] = useState<{ latest_daily?: any; latest_weekly?: any }>({});
+  const [pendingDrafts, setPendingDrafts] = useState<ClassBDraft[]>([]);
+
+  // Commute Pack & Audio Player State
+  const [commutePack, setCommutePack] = useState<CommutePack | null>(null);
+  const [syncingPack, setSyncingPack] = useState(false);
+  const [pendingOutboxCount, setPendingOutboxCount] = useState(0);
+  const [audioTracks, setAudioTracks] = useState<AudioTrackItem[]>([]);
+  const [activeTrackIdx, setActiveTrackIdx] = useState(0);
+
+  // Assessment & Oral STT State
+  const [quizSession, setQuizSession] = useState<QuizSessionState | null>(null);
+  const [quizAnswers, setQuizAnswers] = useState<Record<number, string>>({});
+  const [gradedResult, setGradedResult] = useState<GradedResult | null>(null);
+  const [recordingQId, setRecordingQId] = useState<number | null>(null);
+  const [offlineQuizFeedback, setOfflineQuizFeedback] = useState<Record<number, string>>({});
+
+  // Portfolio Class C State
+  const [portfolioCommentary, setPortfolioCommentary] = useState("");
+  const [humanVerifiedCheck, setHumanVerifiedCheck] = useState(false);
+  const [reproducedCheck, setReproducedCheck] = useState(false);
+  const [notionExportOutput, setNotionExportOutput] = useState("");
+
+  const [catchingUp, setCatchingUp] = useState(false);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(""), 3500);
+  }, []);
+
+  // Theme Toggle
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", darkMode);
+  }, [darkMode]);
+
+  const loadStudy = useCallback(async (slug: string, lv: number) => {
+    try {
+      const res = await fetch(`/api/v1/study/${slug}?level=${lv}`);
+      if (!res.ok) throw new Error("offline");
+      const data = (await res.json()) as StudyDocumentPayload;
+      setStudyPayload(data);
+      if (data.document) {
+        setSelectedLevel(data.document.level);
+      }
+    } catch {
+      const cached = await loadCommutePackOffline();
+      const match = cached?.recommended_lessons.find((l) => l.topic_slug === slug);
+      if (match) {
+        setStudyPayload({
+          topic: {
+            id: 0,
+            slug: match.topic_slug,
+            name_en: match.topic_slug,
+            name_ko: match.topic_name_ko,
+            domain_code: match.domain_label,
+            domain_label: match.domain_label,
+            module_code: "OFFLINE",
+            module_name: "Cached Commute Lesson",
+            seed_wave: 1,
+            is_flagship: 1,
+            summary_ko: "",
+            key_question_ko: match.key_question_ko,
+            common_misconception_ko: "",
+            mastery_state: match.mastery_state,
+            mastery_state_ko: match.mastery_state,
+            peak_state: match.mastery_state,
+            sample_questions_count: 0,
+            available_levels: [match.level],
+            questions_count: 0,
+            linked_radar_count: 0,
+          },
+          available_levels: [match.level],
+          document: {
+            id: match.document_id,
+            level: match.level,
+            title: match.title,
+            version_id: 0,
+            version_num: 1,
+            body_markdown: match.body_markdown,
+            spoken_script_ko: match.spoken_script_ko,
+            human_verified: 0,
+            reproduced: 0,
+            visibility: "personal",
+            gates_passed: 1,
+            gate_checks: {},
+            generated_by: "offline_cache",
+          },
+          evidences: [],
+          versions: [],
+          prerequisites: [],
+          downstream: [],
+          linked_radar: [],
+          skill_state: null,
+        });
+      }
+    }
+  }, []);
+
+  const refreshAllOnline = useCallback(async () => {
+    try {
+      const [dashRes, topicsRes, radarRes, insRes, draftRes] = await Promise.all([
+        fetch("/api/v1/dashboard"),
+        fetch("/api/v1/topics"),
+        fetch("/api/v1/radar?limit=60"),
+        fetch("/api/v1/insights"),
+        fetch("/api/v1/study/drafts/pending"),
+      ]);
+      if (!dashRes.ok) throw new Error("API unavailable");
+      const dash = (await dashRes.json()) as DashboardData;
+      const topData = await topicsRes.json();
+      const radData = await radarRes.json();
+      const insData = await insRes.json();
+      const drData = await draftRes.json();
+
+      setIsOffline(false);
+      setDashboard(dash);
+      setTopics(topData.topics || []);
+      setRadarItems(radData.items || []);
+      setInsights(insData);
+      setPendingDrafts(drData.drafts || []);
+
+      if (insData.latest_daily) {
+        setAudioTracks([
+          {
+            id: insData.latest_daily.slug,
+            title: insData.latest_daily.title,
+            subtitle: "Daily AI Tech Briefing · $0 Neural Audio",
+            audioUrl: insData.latest_daily.audio_rel_path || undefined,
+            spokenScriptKo: insData.latest_daily.spoken_script_ko || "",
+          },
+        ]);
+      }
+
+      // Flush any offline commute events automatically on reconnect (ADR-0001)
+      const outbox = await listOfflineOutbox();
+      if (outbox.length > 0) {
+        const flushed = await flushOfflineOutboxToServer();
+        setPendingOutboxCount(flushed.remaining);
+        if (flushed.synced > 0) {
+          showToast(`오프라인 출퇴근 학습 기록 ${flushed.synced}건이 자동 동기화되었습니다!`);
+        }
+      }
+    } catch {
+      setIsOffline(true);
+      const cached = await loadCommutePackOffline();
+      const outbox = await listOfflineOutbox();
+      setPendingOutboxCount(outbox.length);
+      if (cached) {
+        setCommutePack(cached);
+        setRadarItems(cached.radar_snapshot || []);
+        setAudioTracks([
+          {
+            id: cached.briefing.slug,
+            title: `${cached.briefing.title} (오프라인 팩)`,
+            subtitle: `캐시 시각: ${cached.generated_at.slice(0, 16)}`,
+            audioUrl: cached.briefing.audio_url || undefined,
+            spokenScriptKo: cached.briefing.spoken_script_ko,
+          },
+          ...cached.recommended_lessons.map((l) => ({
+            id: `${l.topic_slug}-${l.level}`,
+            title: `${l.title} (Lv.${l.level})`,
+            subtitle: l.domain_label,
+            spokenScriptKo: l.spoken_script_ko,
+          })),
+        ]);
+      }
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    registerAtlasServiceWorker();
+    loadCommutePackOffline().then((p) => {
+      if (p) setCommutePack(p);
+    });
+    listOfflineOutbox().then((o) => setPendingOutboxCount(o.length));
+    refreshAllOnline();
+    loadStudy("attention-gqa-mla-rope", 3);
+  }, [refreshAllOnline, loadStudy]);
+
+  const handleSyncCommutePack = async () => {
+    setSyncingPack(true);
+    try {
+      const res = await fetch("/api/v1/commute/pack?minutes=15&synthesize_audio=true");
+      if (!res.ok) throw new Error("서버 연결 필요");
+      const pack = (await res.json()) as CommutePack;
+      await saveCommutePackOffline(pack);
+      setCommutePack(pack);
+      setAudioTracks([
+        {
+          id: pack.briefing.slug,
+          title: pack.briefing.title,
+          subtitle: `오프라인 출퇴근 팩 준비 완료 (${pack.recommended_lessons.length}개 교재 · ${pack.offline_quizzes.length}문항)`,
+          audioUrl: pack.briefing.audio_url || undefined,
+          spokenScriptKo: pack.briefing.spoken_script_ko,
+        },
+        ...pack.recommended_lessons.map((l) => ({
+          id: `${l.topic_slug}-${l.level}`,
+          title: `${l.title} (Lv.${l.level})`,
+          subtitle: l.domain_label,
+          spokenScriptKo: l.spoken_script_ko,
+        })),
+      ]);
+      setActiveTrackIdx(0);
+      showToast("출퇴근 오프라인 팩(오디오+교재+퀴즈)이 브라우저에 저장되었습니다!");
+    } catch {
+      showToast("집 PC 서버가 꺼져 있어 새 팩을 받을 수 없습니다. 기존 오프라인 팩을 사용합니다.");
+    } finally {
+      setSyncingPack(false);
+    }
+  };
+
+  const handleManualCatchup = async () => {
+    setCatchingUp(true);
+    try {
+      await fetch("/api/v1/admin/jobs/catchup?force_all=true", { method: "POST" });
+      await refreshAllOnline();
+      showToast("Tier 1 공식 소스 증분 Catch-up 수집이 완료되었습니다 (LLM 비용 $0).");
+    } catch {
+      showToast("수집 실행 실패: 로컬 API 서버 상태를 확인하세요.");
+    } finally {
+      setCatchingUp(false);
+    }
+  };
+
+  const handleQuickClip = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clipForm.url || !clipForm.title) return;
+    const res = await fetch("/api/v1/radar/clip", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(clipForm),
+    });
+    if (res.ok) {
+      setClipForm({ url: "", title: "", notes: "" });
+      setClipOpen(false);
+      await refreshAllOnline();
+      showToast("Quick Clip 항목이 Radar에 등록되었습니다.");
+    }
+  };
+
+  const handleProposeDiffFromRadar = async (radarId: number) => {
+    const res = await fetch("/api/v1/study/drafts/propose-from-radar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ radar_item_id: radarId }),
+    });
+    if (res.ok) {
+      await refreshAllOnline();
+      setTab("insights");
+      showToast("Class B 문서 수정 Diff 초안이 생성되었습니다. Insights 탭에서 1-Click 승인할 수 있습니다.");
+    } else {
+      const err = await res.json();
+      showToast(err.detail || "연결된 Study 문서가 없습니다.");
+    }
+  };
+
+  const handleApproveDraft = async (draftId: number) => {
+    const res = await fetch(`/api/v1/study/drafts/${draftId}/approve`, { method: "POST" });
+    if (res.ok) {
+      await refreshAllOnline();
+      await loadStudy(selectedTopicSlug, selectedLevel);
+      showToast("Class B 수정안이 승인되어 정식 Study 버전에 반영되었습니다.");
+    }
+  };
+
+  const handleRevertDoc = async (documentId: number) => {
+    const res = await fetch(`/api/v1/study/documents/${documentId}/revert`, { method: "POST" });
+    if (res.ok) {
+      await loadStudy(selectedTopicSlug, selectedLevel);
+      showToast("이전 승인 버전으로 안전하게 롤백되었습니다.");
+    }
+  };
+
+  const handleMarkStudying = async (slug: string) => {
+    const evId = `read-${slug}-${Date.now()}`;
+    if (isOffline) {
+      await enqueueOfflineEvent({
+        client_event_id: evId,
+        event_type: "study_read",
+        topic_slug: slug,
+        duration_minutes: 15,
+        summary_ko: "오프라인 Study 문서 정독",
+        created_at: new Date().toISOString(),
+      });
+      setPendingOutboxCount((c) => c + 1);
+      showToast("오프라인 학습 이력이 대기열에 저장되었습니다 (재연결 시 자동 동기화).");
+      return;
+    }
+    const res = await fetch("/api/v1/learning/sessions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        topic_slug: slug,
+        mode: "desk",
+        duration_minutes: 15,
+        summary_ko: "Study 문서 정독 완료",
+        user_confirmed: true,
+        client_event_id: evId,
+      }),
+    });
+    if (res.ok) {
+      await refreshAllOnline();
+      await loadStudy(slug, selectedLevel);
+      showToast("학습 중 상태로 기록되었습니다. (개념 이해 이상 승급은 단원 평가 통과 필요)");
+    }
+  };
+
+  const handleStartQuiz = async (slug: string, level: number, mode = "desk") => {
+    setGradedResult(null);
+    setQuizAnswers({});
+    setTab("review");
+    try {
+      const res = await fetch("/api/v1/assessments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topic_slug: slug, target_level: level, mode }),
+      });
+      if (!res.ok) throw new Error("quiz_err");
+      const data = (await res.json()) as QuizSessionState;
+      setQuizSession(data);
+    } catch {
+      showToast("오프라인 모드에서는 아래 오프라인 퀴즈 덱을 사용하세요.");
+    }
+  };
+
+  const handleSubmitQuiz = async () => {
+    if (!quizSession) return;
+    const payload = {
+      answers: quizSession.questions.map((q) => ({
+        question_id: q.id,
+        answer: quizAnswers[q.id] || "",
+      })),
+      user_confirmed: true,
+    };
+    const res = await fetch(`/api/v1/assessments/${quizSession.assessment_id}/answers`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as GradedResult;
+      setGradedResult(data);
+      setQuizSession(null);
+      await refreshAllOnline();
+      await loadStudy(selectedTopicSlug, selectedLevel);
+      showToast(`채점 완료: ${data.total_score}점 (${data.skill_state.current_state_ko})`);
+    }
+  };
+
+  const handleOverrideScore = async (attemptId: number) => {
+    const res = await fetch(`/api/v1/attempts/${attemptId}/override`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        new_score: 90,
+        reason: "핵심 개념을 동의어/수식으로 충분히 설명함 (사용자 수동 정정)",
+      }),
+    });
+    if (res.ok) {
+      const updated = await res.json();
+      await refreshAllOnline();
+      showToast(`점수 이의 정정 완료 → 재계산 총점 ${updated.updated_total_score}점`);
+    }
+  };
+
+  const startSpeechDictation = (questionId: number) => {
+    const SpeechRec =
+      (window as unknown as Record<string, any>).SpeechRecognition ||
+      (window as unknown as Record<string, any>).webkitSpeechRecognition;
+    if (!SpeechRec) {
+      showToast("현재 브라우저는 Web Speech 음성 인식을 지원하지 않습니다.");
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = "ko-KR";
+    rec.interimResults = false;
+    rec.onstart = () => setRecordingQId(questionId);
+    rec.onend = () => setRecordingQId(null);
+    rec.onresult = (event: any) => {
+      const transcript = event.results?.[0]?.[0]?.transcript || "";
+      setQuizAnswers((prev) => ({
+        ...prev,
+        [questionId]: ((prev[questionId] || "") + " " + transcript).trim(),
+      }));
+    };
+    rec.start();
+  };
+
+  const handleOfflineQuizCheck = async (
+    q: CommutePack["offline_quizzes"][number],
+    choiceLetter: string
+  ) => {
+    const hashed = await hashOfflineChoice(q.question_id, choiceLetter);
+    const correct = q.offline_choice_hash && hashed === q.offline_choice_hash;
+    setOfflineQuizFeedback((prev) => ({
+      ...prev,
+      [q.question_id]: correct
+        ? `정답! ${q.explanation_after_attempt_ko}`
+        : `오답 선택(${choiceLetter}). 해설: ${q.explanation_after_attempt_ko}`,
+    }));
+    await enqueueOfflineEvent({
+      client_event_id: `offq-${q.question_id}-${Date.now()}`,
+      event_type: "offline_quiz_submit",
+      topic_slug: q.topic_slug,
+      target_level: q.level,
+      answers: [{ question_id: q.question_id, answer: choiceLetter }],
+      created_at: new Date().toISOString(),
+    });
+    setPendingOutboxCount((c) => c + 1);
+  };
+
+  const handleExportNotion = async () => {
+    if (!studyPayload?.document) return;
+    const res = await fetch("/api/v1/portfolio/export-notion", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        document_id: studyPayload.document.id,
+        personal_commentary: portfolioCommentary,
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setNotionExportOutput(data.notion_markdown);
+      showToast("Notion 호환 Markdown 번들이 생성되었습니다.");
+    }
+  };
+
+  const handlePromoteClassC = async () => {
+    if (!studyPayload?.document) return;
+    const res = await fetch("/api/v1/portfolio/promote-public", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        document_id: studyPayload.document.id,
+        personal_commentary: portfolioCommentary,
+        human_verified_confirmed: humanVerifiedCheck,
+        reproduced_experiment: reproducedCheck,
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      await loadStudy(selectedTopicSlug, selectedLevel);
+      showToast(`Class C 공개 승격 완료: ${data.public_file}`);
+    } else {
+      const err = await res.json();
+      showToast(err.detail || "Class C 승격 조건(직접 검증 체크 + 10자 이상 검증 노트)을 확인하세요.");
+    }
+  };
+
+  const filteredRadar = useMemo(() => {
+    return radarItems.filter((it) => {
+      if (radarTypeFilter && it.item_type !== radarTypeFilter) return false;
+      if (radarQuery.trim()) {
+        const q = radarQuery.toLowerCase();
+        return (
+          it.title.toLowerCase().includes(q) ||
+          it.summary_ko.toLowerCase().includes(q) ||
+          it.core_mechanism.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [radarItems, radarTypeFilter, radarQuery]);
+
+  const domainsGrouped = useMemo(() => {
+    const groups: Record<string, TopicSummary[]> = {};
+    for (const t of topics) {
+      if (!groups[t.domain_label]) groups[t.domain_label] = [];
+      groups[t.domain_label].push(t);
+    }
+    return groups;
+  }, [topics]);
+
+  const oneTapPrompt =
+    commutePack?.briefing.one_tap_voice_prompt ||
+    insights.latest_daily?.one_tap_voice_prompt ||
+    "출퇴근 팩을 동기화하면 맞춤형 음성 튜터 프롬프트가 자동 생성됩니다.";
+
+  const playStudyAudio = () => {
+    if (!studyPayload?.document) return;
+    const newTrack: AudioTrackItem = {
+      id: `study-${studyPayload.topic.slug}-lv${studyPayload.document.level}`,
+      title: `${studyPayload.document.title} (Lv.${studyPayload.document.level})`,
+      subtitle: `${studyPayload.topic.domain_label} · Study 구어 요약`,
+      spokenScriptKo: studyPayload.document.spoken_script_ko,
+    };
+    setAudioTracks((prev) => [newTrack, ...prev.filter((p) => p.id !== newTrack.id)]);
+    setActiveTrackIdx(0);
+    showToast("상단 오디오 플레이어에 본 단원 구어 대본이 로드되었습니다. 재생 버튼을 눌러주세요!");
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col pb-20 lg:pb-6">
+      {/* Persistent Commute Audio Mini-Player */}
+      <CommuteAudioBar
+        tracks={audioTracks}
+        activeIndex={activeTrackIdx}
+        onSelectIndex={setActiveTrackIdx}
+        oneTapVoicePrompt={oneTapPrompt}
+        isOfflineMode={isOffline}
+        offlinePackTimestamp={commutePack?.generated_at || null}
+        pendingOutboxCount={pendingOutboxCount}
+        syncingPack={syncingPack}
+        onSyncCommutePack={handleSyncCommutePack}
+      />
+
+      {/* Desktop Top Navigation Header */}
+      <header className="border-b border-zinc-200 dark:border-zinc-800/80 bg-stone-50/80 dark:bg-zinc-950/80">
+        <div className="max-w-[1600px] mx-auto px-4 py-3 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-zinc-950 font-bold text-sm">
+              AT
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-base font-bold tracking-tight">AI Tech Atlas</h1>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                  $0.00 Cap
+                </span>
+              </div>
+              <p className="text-[11px] text-zinc-500 hidden sm:block">
+                Living LLM Encyclopedia · Research Radar · Dual-Mode Voice Tutor
+              </p>
+            </div>
+          </div>
+
+          <nav className="hidden lg:flex items-center gap-1">
+            {(
+              [
+                ["home", "Home & Briefing", Home],
+                ["radar", "Radar", Radar],
+                ["study", "Study Desk", BookOpen],
+                ["review", "Assessment & Mastery", Award],
+                ["insights", "Insights & Diffs", FileDiff],
+                ["portfolio", "Portfolio (Class C)", ShieldCheck],
+              ] as const
+            ).map(([id, label, Icon]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTab(id)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                  tab === id
+                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950"
+                    : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-900"
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {label}
+                {id === "insights" && pendingDrafts.length > 0 && (
+                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-500 text-zinc-950 text-[10px] font-bold">
+                    {pendingDrafts.length}
+                  </span>
+                )}
+              </button>
+            ))}
+          </nav>
+
+          <div className="flex items-center gap-2">
+            {dashboard && (
+              <span className="hidden xl:inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400">
+                LLM Quota 5h: {dashboard.llm_budget.used_5h}/{dashboard.llm_budget.limit_5h} · 24h:{" "}
+                {dashboard.llm_budget.used_24h}/{dashboard.llm_budget.limit_24h}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleManualCatchup}
+              disabled={catchingUp || isOffline}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/50 disabled:opacity-40"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${catchingUp ? "animate-spin text-emerald-400" : ""}`} />
+              <span className="hidden sm:inline">Catch-up 수집</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDarkMode((d) => !d)}
+              aria-label="테마 전환"
+              className="p-2 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800"
+            >
+              {darkMode ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4 text-zinc-700" />}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {toast && (
+        <div className="fixed bottom-20 lg:bottom-6 right-4 z-50 max-w-md px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-medium shadow-xl">
+          {toast}
+        </div>
+      )}
+
+      {/* Main Content Container */}
+      <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 py-5">
+        {/* ================= HOME & BRIEFING TAB ================= */}
+        {tab === "home" && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {[
+                { label: "수집된 Radar 연구·릴리스", value: dashboard?.counts.radar_items ?? radarItems.length, sub: "Tier 1 0-LLM 수집" },
+                { label: "고밀도 Study 교재", value: dashboard?.counts.study_documents ?? 33, sub: "Wave 1 · G1~G5 통과" },
+                { label: "검증 평가 문제은행", value: dashboard?.counts.questions ?? 74, sub: "객관식·계산·구술 루브릭" },
+                { label: "Class B 승인 대기 Diff", value: dashboard?.counts.pending_class_b_drafts ?? pendingDrafts.length, sub: "사용자 1-Click 검토" },
+              ].map((stat) => (
+                <div
+                  key={stat.label}
+                  className="p-4 rounded-xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800"
+                >
+                  <div className="text-xs text-zinc-500">{stat.label}</div>
+                  <div className="text-2xl font-bold mt-1 font-mono">{stat.value}</div>
+                  <div className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-0.5">{stat.sub}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid lg:grid-cols-3 gap-5">
+              {/* Daily Briefing Main Column */}
+              <div className="lg:col-span-2 p-5 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-emerald-400" />
+                    <h2 className="text-sm font-bold">오늘의 4종 근거 분리 Daily Briefing</h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTab("radar")}
+                    className="text-xs text-emerald-500 hover:underline"
+                  >
+                    전체 Radar 피드 보기 →
+                  </button>
+                </div>
+                <MarkdownRenderer
+                  content={
+                    insights.latest_daily?.body_markdown ||
+                    commutePack?.briefing.body_markdown ||
+                    "브리핑 데이터를 불러오는 중입니다..."
+                  }
+                />
+              </div>
+
+              {/* Right Column: Flagship Study Jump & Due Reviews */}
+              <div className="space-y-4">
+                <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-3">
+                    Wave 1 대표 시범 토픽 (Lv.1~5 완비)
+                  </h3>
+                  <div className="space-y-2">
+                    {[
+                      { slug: "attention-gqa-mla-rope", title: "MLA 행렬 흡수 & RoPE 장문 확장", tag: "LLM Core" },
+                      { slug: "hybrid-agentic-rag-graphrag", title: "Hybrid/Agentic RAG & GraphRAG 손익", tag: "LLM Apps" },
+                      { slug: "kv-cache-flash-paged-attention", title: "KV Cache · Flash/Paged/RadixAttention", tag: "AI Systems" },
+                    ].map((f) => (
+                      <button
+                        key={f.slug}
+                        type="button"
+                        onClick={() => {
+                          setSelectedTopicSlug(f.slug);
+                          setSelectedLevel(3);
+                          loadStudy(f.slug, 3);
+                          setTab("study");
+                        }}
+                        className="w-full text-left p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/60 transition-colors"
+                      >
+                        <div className="text-[10px] font-mono text-emerald-500">{f.tag} · Lv.1~5</div>
+                        <div className="text-xs font-semibold mt-0.5">{f.title}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-2">
+                    오늘의 복습 & 구술 점검
+                  </h3>
+                  {dashboard?.due_reviews && dashboard.due_reviews.length > 0 ? (
+                    <div className="space-y-2">
+                      {dashboard.due_reviews.map((r) => (
+                        <div
+                          key={r.id}
+                          className="flex items-center justify-between p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs"
+                        >
+                          <div>
+                            <div className="font-medium">{r.topic_name_ko}</div>
+                            <div className="text-[10px] text-amber-400">{r.trigger_reason}</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleStartQuiz(r.topic_slug, 2)}
+                            className="px-2.5 py-1 rounded-md bg-amber-500 text-zinc-950 font-semibold text-[11px]"
+                          >
+                            복습
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-xs text-zinc-500 py-2">
+                      예정된 지연 복습이 없습니다. Wave 1 토픽의 Lv.2 퀴즈나 Lv.3 구술시험을 시작해 숙련도를 올려보세요!
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ================= RADAR TAB ================= */}
+        {tab === "radar" && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 flex-1 min-w-[240px]">
+                <div className="relative flex-1 max-w-md">
+                  <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    value={radarQuery}
+                    onChange={(e) => setRadarQuery(e.target.value)}
+                    placeholder="논문 제목, MLA, vLLM, GRPO, GraphRAG 검색..."
+                    className="w-full pl-9 pr-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800"
+                  />
+                </div>
+                <div className="flex items-center gap-1 overflow-x-auto">
+                  {[
+                    ["", "전체"],
+                    ["paper", "논문"],
+                    ["release", "오픈소스 릴리스"],
+                    ["tech_report", "연구소 리포트"],
+                    ["community", "커뮤니티"],
+                  ].map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setRadarTypeFilter(val)}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
+                        radarTypeFilter === val
+                          ? "bg-emerald-500 text-zinc-950"
+                          : "bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-800"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setClipOpen((o) => !o)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
+              >
+                <PlusCircle className="w-4 h-4" /> Quick Clip 수동 등록
+              </button>
+            </div>
+
+            {clipOpen && (
+              <form
+                onSubmit={handleQuickClip}
+                className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-emerald-500/40 grid sm:grid-cols-3 gap-3"
+              >
+                <input
+                  required
+                  placeholder="원문 URL (arXiv, GitHub, 블로그 등)"
+                  value={clipForm.url}
+                  onChange={(e) => setClipForm({ ...clipForm, url: e.target.value })}
+                  className="px-3 py-2 rounded-lg text-xs bg-zinc-100 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800"
+                />
+                <input
+                  required
+                  placeholder="제목"
+                  value={clipForm.title}
+                  onChange={(e) => setClipForm({ ...clipForm, title: e.target.value })}
+                  className="px-3 py-2 rounded-lg text-xs bg-zinc-100 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800"
+                />
+                <div className="flex gap-2">
+                  <input
+                    placeholder="핵심 메모 (선택)"
+                    value={clipForm.notes}
+                    onChange={(e) => setClipForm({ ...clipForm, notes: e.target.value })}
+                    className="flex-1 px-3 py-2 rounded-lg text-xs bg-zinc-100 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800"
+                  />
+                  <button type="submit" className="px-4 py-2 rounded-lg text-xs font-bold bg-emerald-500 text-zinc-950">
+                    저장
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="grid md:grid-cols-2 gap-3.5">
+              {filteredRadar.map((item) => (
+                <article
+                  key={item.id}
+                  className="p-4 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800">
+                          {item.item_type}
+                        </span>
+                        <EvidenceBadge badge={item.verification_badge} />
+                        <span className="text-[11px] text-zinc-500 font-mono">{item.published_at.slice(0, 10)}</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-[11px] font-mono">
+                        <span className="text-emerald-500 font-bold">중요도 {item.importance_score}</span>
+                        <span className="text-zinc-500">신뢰도 {item.reliability_score}</span>
+                      </div>
+                    </div>
+                    <a
+                      href={item.primary_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sm font-semibold hover:text-emerald-400 inline-flex items-start gap-1"
+                    >
+                      <span>{item.title}</span>
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0 mt-0.5 opacity-60" />
+                    </a>
+                    <div className="text-[11px] text-zinc-500 mt-0.5">{item.authors_or_org}</div>
+                    <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-2 leading-relaxed line-clamp-3">
+                      {item.summary_ko}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-200/70 dark:border-zinc-800/80">
+                    <div className="flex flex-wrap gap-1">
+                      {item.topic_tags.slice(0, 3).map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => {
+                            setSelectedTopicSlug(tag);
+                            loadStudy(tag, 3);
+                            setTab("study");
+                          }}
+                          className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/20"
+                        >
+                          #{tag}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isOffline}
+                      onClick={() => handleProposeDiffFromRadar(item.id)}
+                      className="text-[11px] px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-emerald-500/20 text-zinc-700 dark:text-zinc-300 disabled:opacity-40"
+                    >
+                      Class B Study 갱신 제안
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ================= STUDY 3-PANEL DESK TAB ================= */}
+        {tab === "study" && (
+          <div className="grid lg:grid-cols-12 gap-5 items-start">
+            {/* Left Panel: 5-Domain Taxonomy Tree */}
+            <aside className="lg:col-span-3 space-y-4 max-h-[82vh] overflow-y-auto pr-1">
+              {Object.entries(domainsGrouped).map(([domain, domainTopics]) => (
+                <div
+                  key={domain}
+                  className="p-3 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800"
+                >
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500 mb-2">
+                    <Layers className="w-3.5 h-3.5 text-emerald-500" />
+                    {domain}
+                  </div>
+                  <div className="space-y-1">
+                    {domainTopics.map((t) => {
+                      const active = t.slug === selectedTopicSlug;
+                      return (
+                        <button
+                          key={t.slug}
+                          type="button"
+                          onClick={() => {
+                            setSelectedTopicSlug(t.slug);
+                            const bestLv = t.available_levels.includes(3)
+                              ? 3
+                              : t.available_levels[0] || 3;
+                            setSelectedLevel(bestLv);
+                            loadStudy(t.slug, bestLv);
+                          }}
+                          className={`w-full text-left p-2 rounded-xl text-xs transition-colors border ${
+                            active
+                              ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-200"
+                              : "border-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-mono text-[10px] text-zinc-500">
+                              {t.module_code} {t.is_flagship ? "★" : ""}
+                            </span>
+                            <span
+                              className={`text-[9px] px-1.5 py-0.2 rounded-full border ${
+                                MASTERY_BADGE_STYLES[t.mastery_state] || MASTERY_BADGE_STYLES.unstarted
+                              }`}
+                            >
+                              {t.mastery_state_ko}
+                            </span>
+                          </div>
+                          <div className="font-medium mt-0.5 leading-snug">{t.name_ko}</div>
+                          <div className="text-[10px] text-zinc-500 mt-0.5 font-mono">
+                            {t.available_levels.length > 0
+                              ? `Lv.${t.available_levels.join(",")} · ${t.questions_count}문항`
+                              : "Wave 2 확장 예정"}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </aside>
+
+            {/* Center Panel: High-Density Study Document Reader */}
+            <section className="lg:col-span-6 p-5 sm:p-6 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800 min-w-0">
+              {studyPayload ? (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-zinc-200 dark:border-zinc-800">
+                    <div className="flex items-center gap-1.5">
+                      {[1, 2, 3, 4, 5].map((lv) => {
+                        const hasLv = studyPayload.available_levels.includes(lv);
+                        return (
+                          <button
+                            key={lv}
+                            type="button"
+                            disabled={!hasLv}
+                            onClick={() => {
+                              setSelectedLevel(lv);
+                              loadStudy(studyPayload.topic.slug, lv);
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-mono font-semibold transition-colors ${
+                              studyPayload.document?.level === lv
+                                ? "bg-emerald-500 text-zinc-950"
+                                : hasLv
+                                ? "bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700"
+                                : "opacity-30 cursor-not-allowed bg-zinc-100 dark:bg-zinc-900"
+                            }`}
+                          >
+                            Lv.{lv}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {studyPayload.document && (
+                        <>
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded-full border font-medium ${
+                              studyPayload.document.human_verified
+                                ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                                : "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                            }`}
+                          >
+                            {studyPayload.document.human_verified ? "Human Verified (Class C)" : "AI Seed Draft · 미검토"}
+                          </span>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-300 border border-teal-500/30">
+                            G1~G5 통과 v{studyPayload.document.version_num}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {studyPayload.document ? (
+                    <>
+                      <div className="flex flex-wrap items-center gap-2 mb-4">
+                        <button
+                          type="button"
+                          onClick={playStudyAudio}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" /> 이 단원 음성 대본 듣기
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleMarkStudying(studyPayload.topic.slug)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 hover:bg-sky-500/25"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" /> 정독 완료 (학습 중 기록)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleStartQuiz(studyPayload.topic.slug, studyPayload.document!.level)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950"
+                        >
+                          <ClipboardCheck className="w-3.5 h-3.5" /> Lv.{studyPayload.document.level} 평가 응시
+                        </button>
+                      </div>
+
+                      <MarkdownRenderer content={studyPayload.document.body_markdown} />
+                    </>
+                  ) : (
+                    <div className="p-6 text-center rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                      <h3 className="text-base font-bold">{studyPayload.topic.name_ko}</h3>
+                      <p className="text-xs text-zinc-500 mt-2">{studyPayload.topic.summary_ko}</p>
+                      <div className="mt-4 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs text-left">
+                        <div className="font-semibold text-emerald-400">핵심 학습 질문</div>
+                        <p className="mt-1">{studyPayload.topic.key_question_ko}</p>
+                      </div>
+                      <p className="text-[11px] text-zinc-500 mt-4">
+                        Wave 2 확장 커리큘럼 토픽입니다. 좌측에서 Wave 1(9개 정예 토픽, 33개 교재)을 바로 학습하실 수 있습니다.
+                      </p>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="text-xs text-zinc-500">Study 문서를 불러오는 중...</div>
+              )}
+            </section>
+
+            {/* Right Panel: Prerequisite Graph, Anchor Evidences, Linked Radar & Versions */}
+            <aside className="lg:col-span-3 space-y-4">
+              {studyPayload && (
+                <>
+                  {/* Prerequisite & Downstream Graph */}
+                  <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
+                    <div className="flex items-center gap-1.5 text-xs font-bold mb-2">
+                      <GitBranch className="w-3.5 h-3.5 text-emerald-400" /> 선수·후속 지식 그래프
+                    </div>
+                    {studyPayload.prerequisites.length > 0 && (
+                      <div className="mb-3">
+                        <div className="text-[10px] uppercase text-zinc-500 mb-1">선수 지식 (Prerequisites)</div>
+                        <div className="space-y-1.5">
+                          {studyPayload.prerequisites.map((p) => (
+                            <button
+                              key={`${p.slug}-${p.relation_type}`}
+                              type="button"
+                              onClick={() => {
+                                setSelectedTopicSlug(p.slug);
+                                loadStudy(p.slug, 3);
+                              }}
+                              className="w-full text-left p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/50 text-[11px]"
+                            >
+                              <div className="font-semibold text-emerald-500">← {p.name_ko}</div>
+                              <div className="text-[10px] text-zinc-500 mt-0.5">{p.rationale_ko}</div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {studyPayload.downstream.length > 0 && (
+                      <div>
+                        <div className="text-[10px] uppercase text-zinc-500 mb-1">후속·응용 연결 (Downstream)</div>
+                        <div className="space-y-1.5">
+                          {studyPayload.downstream.map((d) => (
+                            <button
+                              key={`${d.slug}-${d.relation_type}`}
+                              type="button"
+                              onClick={() => {
+                                setSelectedTopicSlug(d.slug);
+                                loadStudy(d.slug, 3);
+                              }}
+                              className="w-full text-left p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-sky-500/50 text-[11px]"
+                            >
+                              <div className="font-semibold text-sky-400">→ {d.name_ko}</div>
+                              <div className="text-[10px] text-zinc-500 mt-0.5">{d.rationale_ko}</div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Anchor Evidences */}
+                  <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
+                    <div className="text-xs font-bold mb-2">원전 논문·근거 (Anchor Evidence)</div>
+                    <div className="space-y-2.5">
+                      {studyPayload.evidences.map((ev) => (
+                        <div key={ev.id} className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-[11px]">
+                          <div className="flex items-center justify-between gap-1 mb-1">
+                            <EvidenceBadge badge={ev.evidence_label} />
+                            <a
+                              href={ev.source_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-emerald-400 hover:underline inline-flex items-center gap-0.5"
+                            >
+                              원문 <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </div>
+                          <div className="font-mono text-[10px] text-zinc-400">{ev.source_locator}</div>
+                          <p className="text-zinc-600 dark:text-zinc-300 mt-1">{ev.claim_text}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Linked Recent Radar (Class A Auto-links) */}
+                  {studyPayload.linked_radar.length > 0 && (
+                    <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
+                      <div className="text-xs font-bold mb-2">최근 연결된 Radar 연구 (Class A)</div>
+                      <div className="space-y-2">
+                        {studyPayload.linked_radar.map((lr) => (
+                          <a
+                            key={lr.id}
+                            href={lr.primary_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/40 text-[11px]"
+                          >
+                            <div className="font-medium line-clamp-2">{lr.title}</div>
+                            <div className="text-[10px] text-zinc-500 mt-0.5 font-mono">
+                              {lr.published_at.slice(0, 10)} · score {lr.importance_score}
+                            </div>
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Version History & 1-Click Rollback */}
+                  {studyPayload.document && studyPayload.versions.length > 1 && (
+                    <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs font-bold">버전 이력</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRevertDoc(studyPayload.document!.id)}
+                          className="inline-flex items-center gap-1 text-[11px] text-rose-400 hover:underline"
+                        >
+                          <RotateCcw className="w-3 h-3" /> 이전 버전 롤백
+                        </button>
+                      </div>
+                      <div className="space-y-1 text-[11px]">
+                        {studyPayload.versions.map((v) => (
+                          <div key={v.id} className="flex items-center justify-between font-mono text-zinc-500">
+                            <span>v{v.version_num} ({v.change_type})</span>
+                            <span>{v.approval_status}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </aside>
+          </div>
+        )}
+
+        {/* ================= ASSESSMENT & MASTERY TAB ================= */}
+        {tab === "review" && (
+          <div className="space-y-6">
+            {/* Active Online Quiz / Oral Exam Runner */}
+            {quizSession && (
+              <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border-2 border-emerald-500/40 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-[11px] font-mono text-emerald-400">
+                      Lv.{quizSession.target_level} 평가 세션 #{quizSession.assessment_id}
+                    </span>
+                    <h2 className="text-base font-bold">{quizSession.topic_name_ko}</h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setQuizSession(null)}
+                    className="text-xs text-zinc-500 hover:text-zinc-300"
+                  >
+                    취소
+                  </button>
+                </div>
+
+                {quizSession.questions.map((q, idx) => (
+                  <div
+                    key={q.id}
+                    className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-mono text-emerald-500">
+                        Q{idx + 1} · Lv.{q.level} · {q.question_type.toUpperCase()}
+                      </span>
+                      {(q.question_type === "oral" || q.question_type === "essay" || q.question_type === "calculation") && (
+                        <button
+                          type="button"
+                          onClick={() => startSpeechDictation(q.id)}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium ${
+                            recordingQId === q.id
+                              ? "bg-rose-500 text-white animate-pulse"
+                              : "bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200"
+                          }`}
+                        >
+                          {recordingQId === q.id ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                          {recordingQId === q.id ? "음성 듣는 중..." : "음성으로 답변 (STT)"}
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-sm font-medium leading-relaxed">{q.prompt_ko}</p>
+
+                    {q.options && q.options.length > 0 ? (
+                      <div className="grid sm:grid-cols-2 gap-2">
+                        {q.options.map((opt) => {
+                          const selected = quizAnswers[q.id] === opt;
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() => setQuizAnswers((p) => ({ ...p, [q.id]: opt }))}
+                              className={`text-left p-2.5 rounded-lg text-xs border transition-colors ${
+                                selected
+                                  ? "bg-emerald-500/20 border-emerald-500 text-emerald-700 dark:text-emerald-200 font-semibold"
+                                  : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-zinc-500"
+                              }`}
+                            >
+                              {opt}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <textarea
+                        rows={4}
+                        value={quizAnswers[q.id] || ""}
+                        onChange={(e) => setQuizAnswers((p) => ({ ...p, [q.id]: e.target.value }))}
+                        placeholder="핵심 수식·원리·트레이드오프를 직접 서술하거나 위 음성 버튼을 눌러 말로 답하세요..."
+                        className="w-full p-3 rounded-xl text-xs bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800"
+                      />
+                    )}
+                  </div>
+                ))}
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleSubmitQuiz}
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
+                  >
+                    <Send className="w-4 h-4" /> 답안 제출 및 루브릭 채점
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Graded Rubric Result with Dispute/Override */}
+            {gradedResult && (
+              <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-emerald-500/40 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-bold">
+                      평가 결과: {gradedResult.total_score}점 ({gradedResult.passed ? "통과 ≥80%" : "보완 필요"})
+                    </h3>
+                    <p className="text-xs text-zinc-500">
+                      현재 숙련도: <strong className="text-emerald-400">{gradedResult.skill_state.current_state_ko}</strong> · 다음 간격 반복 복습:{" "}
+                      <strong>{gradedResult.skill_state.next_review_in_days}일 후</strong>
+                    </p>
+                  </div>
+                </div>
+                <div className="space-y-3">
+                  {gradedResult.attempts.map((a, i) => (
+                    <div key={a.attempt_id} className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono font-bold">
+                          문항 #{i + 1} · {a.score}점 (채점 신뢰도 {Math.round(a.confidence * 100)}%)
+                        </span>
+                        {a.score < 85 && (
+                          <button
+                            type="button"
+                            onClick={() => handleOverrideScore(a.attempt_id)}
+                            className="text-[11px] px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/30 hover:bg-amber-500/25"
+                          >
+                            채점 이의 제기 / 수동 점수 정정
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-zinc-600 dark:text-zinc-300">{a.feedback_ko}</p>
+                      {a.checkpoints.length > 0 && (
+                        <div className="grid sm:grid-cols-2 gap-1.5 pt-1">
+                          {a.checkpoints.map((cp) => (
+                            <div
+                              key={cp.id}
+                              className={`px-2.5 py-1.5 rounded-lg border text-[11px] ${
+                                cp.passed
+                                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                                  : "bg-rose-500/10 border-rose-500/30 text-rose-300"
+                              }`}
+                            >
+                              {cp.passed ? "✓" : "✗"} {cp.concept} ({cp.weight}점)
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Offline Commute Quiz Deck (works with zero server connection) */}
+            {isOffline && commutePack && commutePack.offline_quizzes.length > 0 && (
+              <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-amber-500/40 space-y-3">
+                <h3 className="text-sm font-bold text-amber-400">오프라인 출퇴근 퀴즈 덱 (PC 재연결 시 자동 동기화)</h3>
+                {commutePack.offline_quizzes.slice(0, 6).map((oq) => (
+                  <div key={oq.question_id} className="p-3 rounded-xl bg-zinc-950 border border-zinc-800 space-y-2 text-xs">
+                    <div className="text-[10px] font-mono text-zinc-400">
+                      {oq.topic_name_ko} · Lv.{oq.level}
+                    </div>
+                    <p className="font-medium">{oq.prompt_ko}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {oq.options.map((opt) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() => handleOfflineQuizCheck(oq, opt.slice(0, 1))}
+                          className="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-700 hover:border-emerald-500 text-left"
+                        >
+                          {opt}
+                        </button>
+                      ))}
+                    </div>
+                    {offlineQuizFeedback[oq.question_id] && (
+                      <div className="p-2 rounded bg-emerald-500/10 text-emerald-300 text-[11px]">
+                        {offlineQuizFeedback[oq.question_id]}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* 7-State Mastery Matrix */}
+            <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h2 className="text-sm font-bold">7단계 결정론적 숙련도 현황 (Mastery State Machine v1)</h2>
+                  <p className="text-xs text-zinc-500">
+                    열람만으로는 &apos;학습 중&apos;까지만 기록되며, 각 난이도 평가(80%+) 통과 시 승급됩니다.
+                  </p>
+                </div>
+              </div>
+              <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
+                {topics
+                  .filter((t) => t.seed_wave === 1)
+                  .map((t) => (
+                    <div
+                      key={t.slug}
+                      className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between gap-2.5"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-mono text-zinc-500">
+                            {t.domain_label} · {t.module_code}
+                          </span>
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded-full border font-medium ${
+                              MASTERY_BADGE_STYLES[t.mastery_state] || MASTERY_BADGE_STYLES.unstarted
+                            }`}
+                          >
+                            {t.mastery_state_ko}
+                          </span>
+                        </div>
+                        <div className="text-xs font-bold mt-1">{t.name_ko}</div>
+                        <div className="text-[11px] text-zinc-500 mt-1 font-mono">
+                          표본: {t.sample_questions_count > 0 ? `${t.sample_questions_count}문항 검증` : "미평가"} · 문제은행 {t.questions_count}문항
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 pt-2 border-t border-zinc-200/70 dark:border-zinc-800">
+                        <button
+                          type="button"
+                          onClick={() => handleStartQuiz(t.slug, 2)}
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+                        >
+                          Lv.1~2 퀴즈
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleStartQuiz(t.slug, 3, "oral")}
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30"
+                        >
+                          Lv.3 계산·구술
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleStartQuiz(t.slug, 4)}
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30"
+                        >
+                          Lv.4 시나리오
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ================= INSIGHTS & CLASS B DIFFS TAB ================= */}
+        {tab === "insights" && (
+          <div className="grid lg:grid-cols-12 gap-5">
+            <div className="lg:col-span-7 p-5 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
+              <h2 className="text-sm font-bold mb-3">Weekly Research Digest (정규화 비교 리포트)</h2>
+              <MarkdownRenderer content={insights.latest_weekly?.body_markdown || "주간 리포트 준비 중..."} />
+            </div>
+
+            <div className="lg:col-span-5 p-5 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800 space-y-4">
+              <div>
+                <h2 className="text-sm font-bold">Class B Living Knowledge 승인 대기 Diff</h2>
+                <p className="text-xs text-zinc-500">
+                  신규 Radar 논문으로 제안된 Study 문서 수정안은 Diff 검토 후 1-Click 승인해야 본문에 반영됩니다.
+                </p>
+              </div>
+              {pendingDrafts.length === 0 ? (
+                <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500">
+                  현재 대기 중인 Class B Diff가 없습니다. Radar 탭에서 항목의 &apos;Class B Study 갱신 제안&apos; 버튼을 눌러 생성해 볼 수 있습니다.
+                </div>
+              ) : (
+                pendingDrafts.map((d) => (
+                  <div key={d.draft_version_id} className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-amber-500/30 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold">
+                        {d.topic_name_ko} (Lv.{d.level} · v{d.version_num})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleApproveDraft(d.draft_version_id)}
+                        className="px-3 py-1 rounded-lg text-xs font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
+                      >
+                        1-Click 승인
+                      </button>
+                    </div>
+                    <div className="text-[11px] text-zinc-400">{d.change_reason}</div>
+                    <pre className="p-2.5 rounded-lg bg-zinc-900 text-[11px] font-mono overflow-x-auto max-h-48 text-emerald-300">
+                      {d.diff_unified}
+                    </pre>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ================= PORTFOLIO CLASS C TAB ================= */}
+        {tab === "portfolio" && (
+          <div className="max-w-3xl mx-auto p-6 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800 space-y-5">
+            <div>
+              <span className="text-[11px] font-mono text-emerald-400">ADR-0004 & ADR-0005 · Class C Governance</span>
+              <h2 className="text-lg font-bold mt-0.5">Public GitHub & Notion 포트폴리오 발행 센터</h2>
+              <p className="text-xs text-zinc-500 mt-1">
+                미검토 AI 초안(`knowledge/drafts/`)은 Git에서 원천 차단됩니다. 본인이 수식·코드·실험을 직접 검토하고 검증 코멘트를 작성한 문서만 `knowledge/public/`으로 승격하거나 Notion Markdown으로 내보낼 수 있습니다.
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs">
+              현재 선택된 문서:{" "}
+              <strong>
+                {studyPayload?.document
+                  ? `${studyPayload.document.title} (Lv.${studyPayload.document.level})`
+                  : "Study 탭에서 문서를 선택하세요"}
+              </strong>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-semibold block">나의 직접 검증 코멘트 및 실무 관찰 (Class C 필수, 10자 이상)</label>
+              <textarea
+                rows={4}
+                value={portfolioCommentary}
+                onChange={(e) => setPortfolioCommentary(e.target.value)}
+                placeholder="예: DeepSeek-V2 Section 2.1.2 행렬 흡수 수식을 직접 PyTorch로 검증해 MHA 대비 KV 메모리 98% 절감을 재확인함..."
+                className="w-full p-3 rounded-xl text-xs bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800"
+              />
+            </div>
+
+            <div className="space-y-2 text-xs">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={humanVerifiedCheck}
+                  onChange={(e) => setHumanVerifiedCheck(e.target.checked)}
+                />
+                <span>본 문서의 수식·코드·원문 근거를 직접 검토했으며 Public 저장소(`knowledge/public/`) 공개에 동의합니다.</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={reproducedCheck}
+                  onChange={(e) => setReproducedCheck(e.target.checked)}
+                />
+                <span>본 기법의 코드/실험을 로컬에서 직접 실행·재현했습니다 (`experiment_reproduced: true`).</span>
+              </label>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleExportNotion}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700"
+              >
+                Notion 호환 Markdown 내보내기
+              </button>
+              <button
+                type="button"
+                onClick={handlePromoteClassC}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
+              >
+                Class C 직접 검증 완료 → knowledge/public/ 승격
+              </button>
+            </div>
+
+            {notionExportOutput && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs font-semibold">
+                  <span>Notion-Ready Markdown Bundle</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(notionExportOutput);
+                      showToast("Notion Markdown이 클립보드에 복사되었습니다!");
+                    }}
+                    className="text-emerald-400 hover:underline"
+                  >
+                    전체 복사
+                  </button>
+                </div>
+                <textarea
+                  readOnly
+                  rows={10}
+                  value={notionExportOutput}
+                  className="w-full p-3 rounded-xl text-[11px] font-mono bg-zinc-950 text-zinc-200 border border-zinc-800"
+                />
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* Mobile Bottom 4-Tab Bar (< 1024px) */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md grid grid-cols-4">
+        {(
+          [
+            ["home", "Briefing", Home],
+            ["radar", "Radar", Radar],
+            ["study", "Study", BookOpen],
+            ["review", "Review", Award],
+          ] as const
+        ).map(([id, label, Icon]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTab(id)}
+            className={`flex flex-col items-center justify-center py-2.5 text-[11px] font-medium ${
+              tab === id ? "text-emerald-500" : "text-zinc-500"
+            }`}
+          >
+            <Icon className="w-5 h-5 mb-0.5" />
+            {label}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}

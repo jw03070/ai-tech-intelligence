@@ -1,0 +1,366 @@
+[
+  {
+    "paper": {
+      "id": "2612.22396",
+      "authors": [
+        {
+          "_id": "6b21513b389bf411fa4c642a",
+          "name": "Hao Ai",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c642b",
+          "name": "Qi Cai",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c642c",
+          "name": "Jingwen Chen",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c642d",
+          "name": "Yang Chen",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c642e",
+          "name": "Chengmin Gao",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c642f",
+          "name": "Zijian Gong",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c6430",
+          "name": "Dong Li",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c6431",
+          "name": "Yehao Li",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c6432",
+          "name": "Chang Liu",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c6433",
+          "name": "Tao Mei",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c6434",
+          "name": "Yingwei Pan",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c6435",
+          "name": "Yi Peng",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c6436",
+          "name": "Zhaofan Qiu",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c6437",
+          "name": "Zhen Shen",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c6438",
+          "name": "Leilei Shi",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c6439",
+          "name": "Liwu Xu",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c643a",
+          "name": "Jing Wang",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c643b",
+          "name": "Shipeng Wang",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c643c",
+          "name": "Yimeng Wang",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c643d",
+          "name": "Ting Yao",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c643e",
+          "name": "Kai Yu",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c643f",
+          "name": "Yiheng Zhang",
+          "hidden": false
+        },
+        {
+          "_id": "6b21513b389bf411fa4c6440",
+          "name": "Rui Zheng",
+          "hidden": false
+        }
+      ],
+      "mediaUrls": [
+        "https://cdn-uploads.huggingface.co/production/uploads/63743880e75ef9e965353987/mTc3xslsu9edit3lgJd7U.mp4",
+        "https://cdn-uploads.huggingface.co/production/uploads/63743880e75ef9e965353987/A3hnr50Ygt-m-LC6oQzgw.png"
+      ],
+      "publishedAt": "2026-12-14T00:00:00.000Z",
+      "submittedOnDailyAt": "2026-12-15T00:00:00.000Z",
+      "title": "HiDream Video: Advancing Physical and Causal Intelligence from Native Generation to Agentic, Programmable, and Interactive Worlds",
+      "submittedOnDailyBy": {
+        "_id": "63743880e75ef9e965353987",
+        "avatarUrl": "/avatars/63743880e75ef9e965353987.svg",
+        "isPro": false,
+        "fullname": "Qi Cai",
+        "user": "cai-qi",
+        "type": "user",
+        "name": "cai-qi"
+      },
+      "summary": "Video-generation intelligence depends not only on visual fidelity, but on faithful physical dynamics and causal consequences. This report introduces a series of HiDream Video models, namely HiDream-O1-Video and HiDream-A1, as complementary paths toward this objective. HiDream-O1-Video develops learned event coherence through multi-level causal binding at the levels of structure, distribution, and preference: event orchestration, native text--video--audio generation under synchronized audiovisual supervision, and diffusion reinforcement learning with multimodal rewards. It supports content-adaptive 5--20-second generation at 1080p and ranks first on the VBench leaderboard with a Total Score of 89.74. In Artificial Analysis's Image-to-Video arena, HiDream-O1-Video-1.1 ranks fourth without audio (1131 Elo) and ninth with audio (1129 Elo). HiDream-A1 extends the same objective to agentic, programmable, and interactive worlds. A coding agent constructs executable environments, and modify entity states, physical parameters, and behavior rules. Successive interventions update a persistent world state. Semantic rollouts guide video diffusion, while entity-grounded World Memory supports visual continuity. We specifically construct a new API World Bench to evaluate physical consistency, causal response, and counterfactual behavior in video generation across 38 task families and 1,064 episodes.",
+      "upvotes": 18,
+      "discussionId": "6b21513e389bf411fa4c6441",
+      "githubRepo": "https://github.com/HiDream-ai/API-World",
+      "githubRepoAddedBy": "user",
+      "githubStars": 12,
+      "organization": {
+        "_id": "67c5378e10658c25d9cb98be",
+        "name": "HiDream-ai",
+        "fullname": "HiDream.ai",
+        "avatar": "https://cdn-avatars.huggingface.co/v1/production/uploads/63743880e75ef9e965353987/Mmc0LXiTjBQEpw85ZIYoQ.png"
+      }
+    },
+    "publishedAt": "2026-12-13T19:00:00.000Z",
+    "title": "HiDream Video: Advancing Physical and Causal Intelligence from Native Generation to Agentic, Programmable, and Interactive Worlds",
+    "summary": "Video-generation intelligence depends not only on visual fidelity, but on faithful physical dynamics and causal consequences. This report introduces a series of HiDream Video models, namely HiDream-O1-Video and HiDream-A1, as complementary paths toward this objective. HiDream-O1-Video develops learned event coherence through multi-level causal binding at the levels of structure, distribution, and preference: event orchestration, native text--video--audio generation under synchronized audiovisual supervision, and diffusion reinforcement learning with multimodal rewards. It supports content-adaptive 5--20-second generation at 1080p and ranks first on the VBench leaderboard with a Total Score of 89.74. In Artificial Analysis's Image-to-Video arena, HiDream-O1-Video-1.1 ranks fourth without audio (1131 Elo) and ninth with audio (1129 Elo). HiDream-A1 extends the same objective to agentic, programmable, and interactive worlds. A coding agent constructs executable environments, and modify entity states, physical parameters, and behavior rules. Successive interventions update a persistent world state. Semantic rollouts guide video diffusion, while entity-grounded World Memory supports visual continuity. We specifically construct a new API World Bench to evaluate physical consistency, causal response, and counterfactual behavior in video generation across 38 task families and 1,064 episodes.",
+    "mediaUrls": [
+      "https://cdn-uploads.huggingface.co/production/uploads/63743880e75ef9e965353987/mTc3xslsu9edit3lgJd7U.mp4",
+      "https://cdn-uploads.huggingface.co/production/uploads/63743880e75ef9e965353987/A3hnr50Ygt-m-LC6oQzgw.png"
+    ],
+    "thumbnail": "https://cdn-thumbnails.huggingface.co/social-thumbnails/papers/2612.22396.png",
+    "numComments": 1,
+    "submittedBy": {
+      "_id": "63743880e75ef9e965353987",
+      "avatarUrl": "/avatars/63743880e75ef9e965353987.svg",
+      "fullname": "Qi Cai",
+      "name": "cai-qi",
+      "type": "user",
+      "isPro": false,
+      "isHf": false,
+      "isHfAdmin": false,
+      "isMod": false,
+      "followerCount": 12,
+      "isUserFollowing": false
+    },
+    "organization": {
+      "_id": "67c5378e10658c25d9cb98be",
+      "name": "HiDream-ai",
+      "fullname": "HiDream.ai",
+      "avatar": "https://cdn-avatars.huggingface.co/v1/production/uploads/63743880e75ef9e965353987/Mmc0LXiTjBQEpw85ZIYoQ.png"
+    },
+    "isAuthorParticipating": false
+  },
+  {
+    "paper": {
+      "id": "2612.16641",
+      "authors": [
+        {
+          "_id": "6b215033389bf411fa4c6402",
+          "name": "Qichao Wang",
+          "hidden": false
+        },
+        {
+          "_id": "6b215033389bf411fa4c6403",
+          "name": "Shizhuo Cheng",
+          "hidden": false
+        },
+        {
+          "_id": "6b215033389bf411fa4c6404",
+          "name": "Junyi Zhang",
+          "hidden": false
+        },
+        {
+          "_id": "6b215033389bf411fa4c6405",
+          "name": "Yuanchuan Wang",
+          "hidden": false
+        },
+        {
+          "_id": "6b215033389bf411fa4c6406",
+          "name": "Wenzhe Qian",
+          "hidden": false
+        },
+        {
+          "_id": "6b215033389bf411fa4c6407",
+          "name": "Min Zhang",
+          "hidden": false
+        }
+      ],
+      "publishedAt": "2026-12-10T00:00:00.000Z",
+      "submittedOnDailyAt": "2026-12-15T00:00:00.000Z",
+      "title": "OT-Steering: Inference-time Scaling and Steering of Diffusion Models Via Optimal Transport",
+      "submittedOnDailyBy": {
+        "_id": "680dc429f28beaaf26845e13",
+        "avatarUrl": "/avatars/680dc429f28beaaf26845e13.svg",
+        "isPro": false,
+        "fullname": "qichao wang",
+        "user": "qichaowang",
+        "type": "user",
+        "name": "qichaowang"
+      },
+      "summary": "Particle-based inference-time steering improves diffusion generation by reallocating computation according to intermediate rewards, but typically overlooks inter-particle geometry. Reward-driven replacement can therefore discard promising particles whose potential is not yet reflected in their scores. Our insight is to formulate steering as transport from the current particle distribution to a reward-tilted target distribution. Accordingly, we propose OT-steering, which uses optimal transport to approach the reward-tilted distribution while controlling geometric cost. The resulting transport plan provides particle-specific conditional distributions for two steering mechanisms. Discrete Transport Steering (DTS) realizes transport through resampling or greedy selection based on these conditional distributions, jointly accounting for rewards and geometry. Its constrained variant incorporates capacity and coverage constraints, offering a flexible design space for diversity and stability. To extend the framework to flow matching models with deterministic sampling, Barycentric Transport Steering (BTS) constructs barycenters as conditional expectations under the transport plan, enabling directed exploration while retaining the highest-reward particle. Experiments on SDXL, SD3.5, FLUX.1, and FLUX.2 demonstrate further improvements in generation quality, highlighting the value of particle geometry for inference-time scaling.",
+      "upvotes": 0,
+      "discussionId": "6b215034389bf411fa4c6408",
+      "ai_summary": "OT-steering uses optimal transport to steer particle-based diffusion and flow-matching generation toward reward-tilted distributions while preserving particle geometry, improving quality across several models.",
+      "ai_keywords": [
+        "particle-based inference-time steering",
+        "diffusion generation",
+        "inter-particle geometry",
+        "reward-driven replacement",
+        "optimal transport",
+        "reward-tilted target distribution",
+        "OT-steering",
+        "transport plan",
+        "particle-specific conditional distributions",
+        "Discrete Transport Steering (DTS)",
+        "resampling",
+        "greedy selection",
+        "capacity and coverage constraints",
+        "flow matching models",
+        "deterministic sampling",
+        "Barycentric Transport Steering (BTS)",
+        "barycenters",
+        "conditional expectations",
+        "directed exploration",
+        "highest-reward particle",
+        "SDXL",
+        "SD3.5",
+        "FLUX.1",
+        "FLUX.2",
+        "inference-time scaling"
+      ],
+      "ai_summary_model": "deepseek-ai/DeepSeek-V4.1-Flash"
+    },
+    "publishedAt": "2026-12-09T19:00:00.000Z",
+    "title": "OT-Steering: Inference-time Scaling and Steering of Diffusion Models Via Optimal Transport",
+    "summary": "Particle-based inference-time steering improves diffusion generation by reallocating computation according to intermediate rewards, but typically overlooks inter-particle geometry. Reward-driven replacement can therefore discard promising particles whose potential is not yet reflected in their scores. Our insight is to formulate steering as transport from the current particle distribution to a reward-tilted target distribution. Accordingly, we propose OT-steering, which uses optimal transport to approach the reward-tilted distribution while controlling geometric cost. The resulting transport plan provides particle-specific conditional distributions for two steering mechanisms. Discrete Transport Steering (DTS) realizes transport through resampling or greedy selection based on these conditional distributions, jointly accounting for rewards and geometry. Its constrained variant incorporates capacity and coverage constraints, offering a flexible design space for diversity and stability. To extend the framework to flow matching models with deterministic sampling, Barycentric Transport Steering (BTS) constructs barycenters as conditional expectations under the transport plan, enabling directed exploration while retaining the highest-reward particle. Experiments on SDXL, SD3.5, FLUX.1, and FLUX.2 demonstrate further improvements in generation quality, highlighting the value of particle geometry for inference-time scaling.",
+    "thumbnail": "https://cdn-thumbnails.huggingface.co/social-thumbnails/papers/2612.16641.png",
+    "numComments": 1,
+    "submittedBy": {
+      "_id": "680dc429f28beaaf26845e13",
+      "avatarUrl": "/avatars/680dc429f28beaaf26845e13.svg",
+      "fullname": "qichao wang",
+      "name": "qichaowang",
+      "type": "user",
+      "isPro": false,
+      "isHf": false,
+      "isHfAdmin": false,
+      "isMod": false,
+      "isUserFollowing": false
+    },
+    "isAuthorParticipating": false
+  },
+  {
+    "paper": {
+      "id": "2612.20086",
+      "authors": [
+        {
+          "_id": "6b2148b1389bf411fa4c63d3",
+          "name": "Krishna Rani",
+          "hidden": false
+        },
+        {
+          "_id": "6b2148b1389bf411fa4c63d4",
+          "name": "Jennifer D'Souza",
+          "hidden": false
+        }
+      ],
+      "mediaUrls": [
+        "https://cdn-uploads.huggingface.co/production/uploads/62a6ea5b321404a711cb17b5/mVoRw-UkcCO7clqYPjqjb.gif"
+      ],
+      "publishedAt": "2026-12-12T00:00:00.000Z",
+      "submittedOnDailyAt": "2026-12-15T00:00:00.000Z",
+      "title": "HighSchoolBench: Is Your Multimodal LLM Smarter Than a High Schooler?",
+      "submittedOnDailyBy": {
+        "_id": "62a6ea5b321404a711cb17b5",
+        "avatarUrl": "https://cdn-avatars.huggingface.co/v1/production/uploads/no-auth/gz0LpMPYgrQGm12sQkaQY.png",
+        "isPro": false,
+        "fullname": "Jennifer D'Souza",
+        "user": "jdsouza",
+        "type": "user",
+        "name": "jdsouza"
+      },
+      "summary": "We introduce HighSchoolBench, a multimodal benchmark of 9,856 authentic multiple-choice and open-ended questions from 24 Grades 9--12 assessments and competitions across 11 subjects. It preserves required passages, equations, diagrams, charts, maps, and tables; 30.0\\% are open-ended and 26.7\\% require images. A reusable pipeline combines optical character recognition, source-specific preprocessing, large language model-based information extraction, and human validation. We evaluate 22 instruction-tuned and reasoning language and vision-language models in zero- and few-shot settings. Reasoning models lead on multiple-choice questions, but open-ended, image-based, and worked-solution tasks remain difficult, with inconsistent few-shot gains.",
+      "upvotes": 0,
+      "discussionId": "6b2148b2389bf411fa4c63d5",
+      "projectPage": "https://huggingface.co/collections/SciKnowOrg/highschoolbench",
+      "githubRepo": "https://github.com/sciknoworg/HighSchoolBench",
+      "githubRepoAddedBy": "user",
+      "ai_summary": "HighSchoolBench is a multimodal benchmark of 9,856 authentic high school questions across 11 subjects, with a reusable pipeline and evaluation of 22 language and vision-language models showing reasoning models excel on multiple-choice but struggle on open-ended and image-based tasks.",
+      "ai_keywords": [
+        "multimodal benchmark",
+        "optical character recognition",
+        "large language model-based information extraction",
+        "instruction-tuned models",
+        "reasoning language models",
+        "vision-language models",
+        "zero-shot",
+        "few-shot",
+        "reasoning models"
+      ],
+      "ai_summary_model": "deepseek-ai/DeepSeek-V4.1-Flash",
+      "githubStars": 0,
+      "organization": {
+        "_id": "6747514b0a9564189ae81ae0",
+        "name": "SciKnowOrg",
+        "fullname": "Scientific Knowledge Organization",
+        "avatar": "https://cdn-avatars.huggingface.co/v1/production/uploads/62a6ea5b321404a711cb17b5/wUv2FmvDm25Xvf1yuwoSG.jpeg"
+      }
+    },
+    "publishedAt": "2026-12-11T19:00:00.000Z",
+    "title": "HighSchoolBench: Is Your Multimodal LLM Smarter Than a High Schooler?",
+    "summary": "We introduce HighSchoolBench, a multimodal benchmark of 9,856 authentic multiple-choice and open-ended questions from 24 Grades 9--12 assessments and competitions across 11 subjects. It preserves required passages, equations, diagrams, charts, maps, and tables; 30.0\\% are open-ended and 26.7\\% require images. A reusable pipeline combines optical character recognition, source-specific preprocessing, large language model-based information extraction, and human validation. We evaluate 22 instruction-tuned and reasoning language and vision-language models in zero- and few-shot settings. Reasoning models lead on multiple-choice questions, but open-ended, image-based, and worked-solution tasks remain difficult, with inconsistent few-shot gains.",
+    "mediaUrls": [
+      "https://cdn-uploads.huggingface.co/production/uploads/62a6ea5b321404a711cb17b5/mVoRw-UkcCO7clqYPjqjb.gif"
+    ],
+    "thumbnail": "https://cdn-thumbnails.huggingface.co/social-thumbnails/papers/2612.20086.png",
+    "numComments": 1,
+    "submittedBy": {
+      "_id": "62a6ea5b321404a711cb17b5",
+      "avatarUrl": "https://cdn-avatars.huggingface.co/v1/production/uploads/no-auth/gz0LpMPYgrQGm12sQkaQY.png",
+      "fullname": "Jennifer D'Souza",
+      "name": "jdsouza",
+      "type": "user",
+      "isPro": false,
+      "isHf": false,
+      "isHfAdmin": false,
+      "isMod": false,
+      "followerCount": 2,
+      "isUserFollowing": false
+    },
+    "organization": {
+      "_id": "6747514b0a9564189ae81ae0",
+      "name": "SciKnowOrg",
+      "fullname": "Scientific Knowledge Organization",
+      "avatar": "https://cdn-avatars.huggingface.co/v1/production/uploads/62a6ea5b321404a711cb17b5/wUv2FmvDm25Xvf1yuwoSG.jpeg"
+    },
+    "isAuthorParticipating": false
+  }
+]

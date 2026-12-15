@@ -1,0 +1,79 @@
+# ============================================================================
+# AI Tech Atlas (ai-tech-intelligence) — Public Monorepo Security Boundaries
+# See docs/adr/0005-public-monorepo-private-data-boundary.md
+# ============================================================================
+
+# 1. Local Private Learning DB, Audio Cache & Task Queues (NEVER COMMIT)
+/data/
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+
+# 2. Unreviewed AI Drafts & Personal Study Notes (NEVER COMMIT)
+# Only Class-C human-verified notes in knowledge/public/ may be tracked.
+/knowledge/drafts/
+knowledge/drafts/
+/knowledge/private/
+knowledge/private/
+
+# 3. Secrets, Environment Variables & Auth Credentials (NEVER COMMIT)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*secret*.json
+*credentials*.json
+*auth*.json
+.codex/
+.gemini/
+
+# 4. Generated Audio / Speech Recordings Outside Public Demo Fixtures
+*.mp3
+*.opus
+*.wav
+*.m4a
+*.webm
+!docs/assets/demo/**
+
+# 5. Python / FastAPI / Worker Artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# 6. Node.js / Next.js / PWA Build Artifacts
+node_modules/
+.next/
+out/
+.turbo/
+.pnpm-store/
+*.tsbuildinfo
+next-env.d.ts
+
+# 7. OS & Editor Files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.example.json
+.idea/
+*.log
+tmp/
+temp/
