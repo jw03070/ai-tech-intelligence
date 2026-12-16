@@ -39,6 +39,7 @@ from apps.api.services.insight_service import (
     generate_weekly_digest,
 )
 from apps.api.services.study_service import approve_class_b_draft, revert_study_document
+from apps.api.services.video_recommendations import get_recommended_videos
 from workers.agents.analyst import analyze_radar_item_tier2, import_workspace_queue_bundle
 from workers.collectors.models import CollectedRawItem, extract_arxiv_id, normalize_url
 from workers.collectors.tier2 import enrich_papers_via_openalex_and_s2, run_tier2_collection_and_enrichment
@@ -474,6 +475,7 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
                     "downstream": downstream,
                     "linked_radar": linked_radar,
                     "skill_state": dict(skill) if skill else None,
+                    "recommended_videos": get_recommended_videos(topic_slug, str(topic["name_ko"])),
                 }
 
             evidences = [
@@ -513,6 +515,7 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
                 if skill
                 else None
             ),
+            "recommended_videos": get_recommended_videos(topic_slug, str(topic["name_ko"])),
         }
 
     # ------------------------- Class B Diff Governance -------------------------

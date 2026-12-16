@@ -35,6 +35,7 @@ import {
   Type,
   Volume2,
   X,
+  Youtube,
 } from "lucide-react";
 
 import CommuteAudioBar, { type AudioTrackItem } from "@/components/CommuteAudioBar";
@@ -1477,6 +1478,75 @@ export default function AtlasWorkspace() {
                         enableGlossary={true}
                         visualCards={studyPayload.document.level === 1}
                       />
+
+                      {/* Recommended Educational YouTube Videos (Mobile-First Cards) */}
+                      {studyPayload.recommended_videos && studyPayload.recommended_videos.length > 0 && (
+                        <div className="mt-6 p-4 sm:p-5 rounded-2xl bg-rose-500/5 border border-rose-500/25 space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <Youtube className="w-5 h-5 text-rose-500 shrink-0" />
+                              <div>
+                                <h3 className="text-sm sm:text-base font-bold leading-snug">
+                                  영상으로 더 쉽게 이해하기 (추천 교육 유튜브)
+                                </h3>
+                                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                                  터치하면 유튜브 앱에서 바로 열립니다. 영어 영상은 설정에서 한국어 자동 자막을 켜 보세요.
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="space-y-2.5">
+                            {studyPayload.recommended_videos.map((vid) => (
+                              <a
+                                key={vid.url}
+                                href={vid.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="block p-3.5 sm:p-4 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-rose-500/60 active:scale-[0.99] transition-all"
+                              >
+                                <div className="flex items-start justify-between gap-2.5">
+                                  <div className="min-w-0 flex-1 space-y-1.5">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span
+                                        className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                                          vid.language === "ko"
+                                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                            : "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                                        }`}
+                                      >
+                                        {vid.language === "ko" ? "한국어" : "영어 · 자막 지원"}
+                                      </span>
+                                      <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-300">
+                                        {vid.level_hint}
+                                      </span>
+                                      <span className="text-xs text-zinc-500 font-medium">{vid.channel}</span>
+                                    </div>
+                                    <div className="text-[15px] font-bold leading-snug text-zinc-900 dark:text-zinc-100">
+                                      {vid.title}
+                                    </div>
+                                    <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                                      {vid.why_ko}
+                                    </p>
+                                  </div>
+                                  <div
+                                    className={`shrink-0 w-10 h-10 rounded-xl flex items-center justify-center mt-0.5 ${
+                                      vid.is_search_link
+                                        ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"
+                                        : "bg-rose-500 text-white shadow-sm"
+                                    }`}
+                                  >
+                                    {vid.is_search_link ? (
+                                      <Search className="w-4 h-4" />
+                                    ) : (
+                                      <Play className="w-4 h-4 ml-0.5 fill-current" />
+                                    )}
+                                  </div>
+                                </div>
+                              </a>
+                            ))}
+                          </div>
+                        </div>
+                      )}
 
                       {/* Friendly Optional Deep-Dive Expansion CTA at bottom of Lv.1/Lv.2 */}
                       {studyPayload.document.level < 3 && studyPayload.available_levels.includes(3) && (

@@ -461,6 +461,8 @@ async def test_mcp_10_tools_and_fastapi_routes(seeded_db: Path) -> None:
     assert len(topics_resp["topics"]) == 24
     study_resp = client.get("/api/v1/study/kv-cache-flash-paged-attention?level=3").json()
     assert study_resp["document"]["gates_passed"] == 1
+    assert len(study_resp["recommended_videos"]) >= 2
+    assert all("youtube.com/" in v["url"] for v in study_resp["recommended_videos"])
 
 
 def test_phase7_all_24_topics_wave1_and_wave2_complete(seeded_db: Path) -> None:

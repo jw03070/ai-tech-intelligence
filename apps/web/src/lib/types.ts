@@ -104,6 +104,15 @@ export interface StudyDocumentPayload {
     last_score: number | null;
     due_at: string | null;
   } | null;
+  recommended_videos?: Array<{
+    title: string;
+    channel: string;
+    url: string;
+    language: "ko" | "en_sub" | "en" | string;
+    level_hint: string;
+    why_ko: string;
+    is_search_link?: boolean;
+  }>;
 }
 
 export interface CommutePack {
