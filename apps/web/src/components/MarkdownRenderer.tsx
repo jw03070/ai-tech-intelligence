@@ -60,12 +60,12 @@ function MermaidBlock({ chart }: { chart: string }) {
           fontFamily: "Pretendard Variable, Inter, sans-serif",
           themeVariables: {
             fontSize: isMobile ? "16px" : "14px",
-            primaryColor: isDark ? "#162642" : "#fffbeb",
-            primaryTextColor: isDark ? "#f8fafc" : "#0f172a",
-            primaryBorderColor: isDark ? "#f5a524" : "#d97706",
-            lineColor: isDark ? "#fbbf24" : "#d97706",
-            secondaryColor: isDark ? "#13223b" : "#f1f5f9",
-            tertiaryColor: isDark ? "#0c1628" : "#f8fafc",
+            primaryColor: isDark ? "#1e2744" : "#f4f3ff",
+            primaryTextColor: isDark ? "#f8fafc" : "#191f28",
+            primaryBorderColor: isDark ? "#8b7cf6" : "#6355e8",
+            lineColor: isDark ? "#8b7cf6" : "#6355e8",
+            secondaryColor: isDark ? "#162033" : "#f5f6fa",
+            tertiaryColor: isDark ? "#0e1525" : "#ffffff",
           },
           flowchart: {
             useMaxWidth: true,
@@ -493,7 +493,7 @@ export default function MarkdownRenderer({
                 onClick={() => setStepMode(true)}
                 className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                   stepMode
-                    ? "bg-emerald-500 text-zinc-950"
+                    ? "bg-emerald-500 text-white"
                     : "text-zinc-600 dark:text-zinc-400"
                 }`}
               >
@@ -504,7 +504,7 @@ export default function MarkdownRenderer({
                 onClick={() => setStepMode(false)}
                 className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                   !stepMode
-                    ? "bg-emerald-500 text-zinc-950"
+                    ? "bg-emerald-500 text-white"
                     : "text-zinc-600 dark:text-zinc-400"
                 }`}
               >
@@ -568,7 +568,7 @@ export default function MarkdownRenderer({
                 type="button"
                 disabled={safeIndex === cardSections.length - 1}
                 onClick={() => setCardIndex((i) => Math.min(cardSections.length - 1, i + 1))}
-                className="min-h-[48px] inline-flex items-center justify-center gap-1.5 rounded-2xl text-sm font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400 disabled:opacity-35 active:scale-[0.98] transition"
+                className="min-h-[48px] inline-flex items-center justify-center gap-1.5 rounded-2xl text-sm font-bold bg-emerald-500 text-white hover:bg-emerald-400 disabled:opacity-35 active:scale-[0.98] transition"
               >
                 {safeIndex === cardSections.length - 1 ? "이 단원 완료 ✓" : "다음 카드"}
                 {safeIndex < cardSections.length - 1 && <ChevronRight className="w-4 h-4" />}

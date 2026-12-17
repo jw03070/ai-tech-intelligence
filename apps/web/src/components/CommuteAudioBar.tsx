@@ -334,7 +334,7 @@ export default function CommuteAudioBar({
   return (
     <>
       <audio ref={audioRef} onEnded={() => setPlaying(false)} className="hidden" />
-      <div className="fixed bottom-[57px] inset-x-0 lg:static lg:sticky lg:top-0 z-30 border-t lg:border-t-0 lg:border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#101d34] px-3 sm:px-5 py-1.5">
+      <div className="fixed bottom-[57px] inset-x-0 lg:static lg:sticky lg:top-0 z-30 border-t lg:border-t-0 lg:border-b border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3 sm:px-5 py-1.5 shadow-[0_-2px_10px_rgba(15,23,42,0.03)]">
         <div className="max-w-[1600px] mx-auto flex items-center justify-between gap-2">
           {/* Audio Player Controls (sleek 1-row mobile layout) */}
           <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -343,7 +343,7 @@ export default function CommuteAudioBar({
               onClick={togglePlay}
               disabled={!currentTrack || synthesizing}
               aria-label={playing ? "일시정지" : "브리핑 재생"}
-              className="shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 flex items-center justify-center shadow-sm transition-colors disabled:opacity-60"
+              className="shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-emerald-500 hover:bg-emerald-400 text-white flex items-center justify-center shadow-sm transition-colors disabled:opacity-60"
             >
               {synthesizing ? (
                 <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" />

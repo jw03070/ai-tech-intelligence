@@ -8,33 +8,33 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // 60/30 Midnight Navy Editorial Surface Scale (Zero pitch-black)
+        // Clean Korean Fintech Light Surface Scale + Refined Navy Dark Scale
         zinc: {
-          50: "#f8fafc",
-          100: "#f1f5f9",
-          200: "#e2e8f0",
-          300: "#cbd5e1",
-          400: "#97a8c2",
-          500: "#6a7f9e",
-          600: "#475a78",
-          700: "#2b3f61",
-          800: "#1f3252",
-          900: "#13223b",
-          950: "#0c1628",
+          50: "#f5f6fa",
+          100: "#eef0f6",
+          200: "#e5e8f0",
+          300: "#d2d7e5",
+          400: "#8b95a1",
+          500: "#6b7684",
+          600: "#4e5968",
+          700: "#333d4b",
+          800: "#1f2a40",
+          900: "#162033",
+          950: "#0e1525",
         },
-        // 10% Sharp Complementary Accent: Warm Observatory Amber-Gold (high chromatic contrast on Navy!)
+        // Signature Royal Periwinkle / Indigo Accent (matching reference MoneyFlow UI)
         emerald: {
-          50: "#fffbeb",
-          100: "#fef3c7",
-          200: "#fde68a",
-          300: "#fcd34d",
-          400: "#fbbf24",
-          500: "#f5a524",
-          600: "#d97706",
-          700: "#b45309",
-          800: "#92400e",
-          900: "#78350f",
-          950: "#451a03",
+          50: "#f4f3ff",
+          100: "#ebe9fe",
+          200: "#d9d6fe",
+          300: "#bdb4fe",
+          400: "#8b7cf6",
+          500: "#6355e8",
+          600: "#5446d9",
+          700: "#4538bd",
+          800: "#382d99",
+          900: "#2e267a",
+          950: "#1d1752",
         },
       },
       fontFamily: {

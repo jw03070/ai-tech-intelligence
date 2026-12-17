@@ -90,7 +90,7 @@ export default function AddToHomeScreenButton({
         className="p-4 rounded-2xl bg-gradient-to-br from-emerald-500/15 to-teal-500/10 border border-emerald-500/35 hover:border-emerald-400 active:scale-[0.98] transition-all text-left flex flex-col justify-between min-h-[104px]"
       >
         <div className="flex items-center justify-between">
-          <span className="w-9 h-9 rounded-xl bg-emerald-500 text-zinc-950 flex items-center justify-center shadow-sm">
+          <span className="w-9 h-9 rounded-xl bg-emerald-500 text-white flex items-center justify-center shadow-sm">
             <Smartphone className="w-5 h-5" />
           </span>
           <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300">
@@ -138,7 +138,7 @@ export default function AddToHomeScreenButton({
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="w-8 h-8 rounded-xl bg-emerald-500 text-zinc-950 flex items-center justify-center">
+                <span className="w-8 h-8 rounded-xl bg-emerald-500 text-white flex items-center justify-center">
                   <Smartphone className="w-4 h-4" />
                 </span>
                 <h3 className="text-base font-bold">홈 화면에 앱처럼 추가하기</h3>
@@ -208,7 +208,7 @@ export default function AddToHomeScreenButton({
               <button
                 type="button"
                 onClick={() => setGuideOpen(false)}
-                className="px-5 min-h-[44px] rounded-xl text-xs font-bold bg-emerald-500 text-zinc-950"
+                className="px-5 min-h-[44px] rounded-xl text-xs font-bold bg-emerald-500 text-white"
               >
                 확인
               </button>
