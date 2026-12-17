@@ -14,19 +14,41 @@ import {
   HelpCircle,
   LayoutGrid,
   Lightbulb,
+  Maximize2,
   SquareStack,
   X,
 } from "lucide-react";
 
 import { GLOSSARY_BY_ALIAS, GLOSSARY_REGEX, type GlossaryEntry } from "@/lib/glossary";
 
+function adaptMermaidForViewport(rawChart: string, isMobile: boolean): string {
+  if (!isMobile) return rawChart;
+  // Convert horizontal LR/RL flowcharts into vertical TD infographics on narrow mobile screens
+  return rawChart
+    .replace(/^(\s*flowchart\s+)(LR|RL)\b/m, "$1TD")
+    .replace(/^(\s*graph\s+)(LR|RL)\b/m, "$1TD");
+}
+
 function MermaidBlock({ chart }: { chart: string }) {
   const uniqueId = useId().replace(/:/g, "");
   const [svg, setSvg] = useState<string>("");
   const [failed, setFailed] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+  const [zoomOpen, setZoomOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const check = () => setIsMobile(window.innerWidth < 768);
+    check();
+    window.addEventListener("resize", check);
+    return () => window.removeEventListener("resize", check);
+  }, []);
+
+  const adaptedChart = useMemo(() => adaptMermaidForViewport(chart, isMobile), [chart, isMobile]);
 
   useEffect(() => {
     let active = true;
+    setFailed(false);
     import("mermaid")
       .then(async (m) => {
         const mermaid = m.default;
@@ -36,13 +58,25 @@ function MermaidBlock({ chart }: { chart: string }) {
           theme: isDark ? "dark" : "neutral",
           securityLevel: "strict",
           fontFamily: "Pretendard Variable, Inter, sans-serif",
+          themeVariables: {
+            fontSize: isMobile ? "16px" : "14px",
+            primaryColor: isDark ? "#064e3b" : "#ecfdf5",
+            primaryTextColor: isDark ? "#ecfdf5" : "#064e3b",
+            primaryBorderColor: "#10b981",
+            lineColor: isDark ? "#34d399" : "#059669",
+          },
           flowchart: {
             useMaxWidth: true,
             htmlLabels: true,
             curve: "basis",
+            nodeSpacing: isMobile ? 28 : 36,
+            rankSpacing: isMobile ? 38 : 44,
+            padding: isMobile ? 16 : 12,
+            wrappingWidth: isMobile ? 220 : 260,
           },
         });
-        const { svg: rendered } = await mermaid.render(`mmd_${uniqueId}`, chart);
+        const renderId = `mmd_${uniqueId}_${isMobile ? "m" : "d"}`;
+        const { svg: rendered } = await mermaid.render(renderId, adaptedChart);
         if (active) setSvg(rendered);
       })
       .catch(() => {
@@ -51,7 +85,7 @@ function MermaidBlock({ chart }: { chart: string }) {
     return () => {
       active = false;
     };
-  }, [chart, uniqueId]);
+  }, [adaptedChart, isMobile, uniqueId]);
 
   if (failed) {
     return (
@@ -60,18 +94,60 @@ function MermaidBlock({ chart }: { chart: string }) {
       </pre>
     );
   }
+
   return (
-    <div className="my-3 rounded-2xl bg-white/95 dark:bg-zinc-950/95 border border-zinc-200 dark:border-zinc-800 p-3 sm:p-4 overflow-x-auto">
-      <div
-        className="flex justify-center min-w-[260px]"
-        dangerouslySetInnerHTML={{
-          __html: svg || '<div class="text-sm text-zinc-500 py-4">그림 다이어그램 그리는 중...</div>',
-        }}
-      />
-      <div className="text-[11px] text-zinc-400 text-center mt-2 sm:hidden">
-        ← 그림이 넓으면 좌우로 밀어 보세요 →
+    <>
+      <div className="my-3 rounded-2xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3.5 sm:p-4">
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <span className="text-[11px] font-semibold text-zinc-500">
+            {isMobile ? "모바일 세로 맞춤 도식" : "흐름도 다이어그램"}
+          </span>
+          <button
+            type="button"
+            onClick={() => setZoomOpen(true)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 hover:border-emerald-500 text-zinc-700 dark:text-zinc-200"
+          >
+            <Maximize2 className="w-3.5 h-3.5 text-emerald-500" /> 크게 보기
+          </button>
+        </div>
+        <div
+          className="w-full overflow-x-auto flex justify-center [&_svg]:max-w-full [&_svg]:h-auto [&_.nodeLabel]:!text-[15px] [&_.nodeLabel]:!leading-snug [&_.edgeLabel]:!text-[13px]"
+          dangerouslySetInnerHTML={{
+            __html: svg || '<div class="text-sm text-zinc-500 py-6">그림 다이어그램 그리는 중...</div>',
+          }}
+        />
       </div>
-    </div>
+
+      {/* Fullscreen Zoom Modal for Detailed Inspection */}
+      {zoomOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex flex-col p-3 sm:p-6"
+          onClick={() => setZoomOpen(false)}
+        >
+          <div
+            className="flex-1 rounded-2xl bg-white dark:bg-zinc-950 border border-zinc-700 flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+              <span className="text-sm font-bold">🖼️ 그림 확대 보기 (좌우·상하 스크롤 가능)</span>
+              <button
+                type="button"
+                onClick={() => setZoomOpen(false)}
+                className="p-2 rounded-xl bg-zinc-100 dark:bg-zinc-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-auto p-4 flex items-start justify-center">
+              <div
+                className="min-w-[320px] sm:min-w-[600px] [&_svg]:w-full [&_svg]:h-auto"
+                dangerouslySetInnerHTML={{ __html: svg }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -152,6 +228,127 @@ function highlightGlossaryInNode(
   return node;
 }
 
+/**
+ * Extracts table headers & body cells from ReactMarkdown's `table` children
+ * so mobile screens render zero-scroll vertical comparison cards while desktop keeps clean tables.
+ */
+function extractTableData(children: React.ReactNode): {
+  headers: React.ReactNode[];
+  rows: React.ReactNode[][];
+} | null {
+  const headers: React.ReactNode[] = [];
+  const rows: React.ReactNode[][] = [];
+
+  React.Children.forEach(children, (section, sectionIdx) => {
+    if (!React.isValidElement<{ children?: React.ReactNode }>(section)) return;
+    const tag = typeof section.type === "string" ? section.type : "";
+    if (tag === "thead" || (tag === "" && sectionIdx === 0)) {
+      React.Children.forEach(section.props.children, (tr) => {
+        if (!React.isValidElement<{ children?: React.ReactNode }>(tr)) return;
+        React.Children.forEach(tr.props.children, (th) => {
+          if (React.isValidElement<{ children?: React.ReactNode }>(th)) {
+            headers.push(th.props.children);
+          }
+        });
+      });
+    } else if (tag === "tbody" || (tag === "" && sectionIdx === 1)) {
+      React.Children.forEach(section.props.children, (tr) => {
+        if (!React.isValidElement<{ children?: React.ReactNode }>(tr)) return;
+        const rowCells: React.ReactNode[] = [];
+        React.Children.forEach(tr.props.children, (td) => {
+          if (React.isValidElement<{ children?: React.ReactNode }>(td)) {
+            rowCells.push(td.props.children);
+          }
+        });
+        if (rowCells.length > 0) rows.push(rowCells);
+      });
+    }
+  });
+
+  if (headers.length < 2 || rows.length === 0) return null;
+  return { headers, rows };
+}
+
+function ResponsiveComparisonTable({
+  children,
+  enableGlossary,
+  onSelectTerm,
+}: {
+  children: React.ReactNode;
+  enableGlossary: boolean;
+  onSelectTerm: (entry: GlossaryEntry) => void;
+}) {
+  const parsed = extractTableData(children);
+
+  if (!parsed) {
+    return (
+      <div className="my-4 overflow-x-auto">
+        <table className="w-full border-collapse text-sm">{children}</table>
+      </div>
+    );
+  }
+
+  return (
+    <div className="my-3">
+      {/* Mobile (<768px): Zero-Horizontal-Scroll Stacked Comparison Cards */}
+      <div className="md:hidden space-y-3">
+        {parsed.rows.map((cells, rIdx) => {
+          const titleCell = cells[0];
+          const detailCells = cells.slice(1);
+          return (
+            <div
+              key={rIdx}
+              className="rounded-2xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-sm"
+            >
+              {/* Row Topic Title */}
+              <div className="px-4 py-2.5 bg-zinc-100/90 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 text-[15px] font-bold text-zinc-900 dark:text-zinc-50 leading-snug">
+                {enableGlossary ? highlightGlossaryInNode(titleCell, onSelectTerm, `mt-${rIdx}`) : titleCell}
+              </div>
+              {/* Stacked Column Comparisons */}
+              <div className="divide-y divide-zinc-200/70 dark:divide-zinc-800/80">
+                {detailCells.map((cell, cIdx) => {
+                  const colHeader = parsed.headers[cIdx + 1];
+                  const isHighlightCol = cIdx === detailCells.length - 1;
+                  return (
+                    <div
+                      key={cIdx}
+                      className={`px-4 py-3 space-y-1 ${
+                        isHighlightCol ? "bg-emerald-500/[0.06]" : ""
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`text-xs font-bold px-2 py-0.5 rounded-md ${
+                            isHighlightCol
+                              ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                              : "bg-zinc-200/80 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"
+                          }`}
+                        >
+                          {colHeader}
+                        </span>
+                      </div>
+                      <div className="text-[15px] leading-relaxed text-zinc-800 dark:text-zinc-200">
+                        {enableGlossary
+                          ? highlightGlossaryInNode(cell, onSelectTerm, `mc-${rIdx}-${cIdx}`)
+                          : cell}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop (>=768px): Clean Full Table */}
+      <div className="hidden md:block overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
+        <table className="w-full border-collapse text-sm !my-0 !block md:!table">{children}</table>
+      </div>
+    </div>
+  );
+}
+
 interface ParsedSection {
   heading: string;
   body: string;
@@ -216,7 +413,6 @@ export default function MarkdownRenderer({
     [content, visualCards]
   );
 
-  // Default to comfortable 1-card-at-a-time focus mode on narrow mobile screens (<768px)
   useEffect(() => {
     if (visualCards && typeof window !== "undefined") {
       setStepMode(window.innerWidth < 768);
@@ -234,6 +430,13 @@ export default function MarkdownRenderer({
         },
         li({ children }) {
           return <li>{enableGlossary ? highlightGlossaryInNode(children, setActiveTerm, "li") : children}</li>;
+        },
+        table({ children }) {
+          return (
+            <ResponsiveComparisonTable enableGlossary={enableGlossary} onSelectTerm={setActiveTerm}>
+              {children}
+            </ResponsiveComparisonTable>
+          );
         },
         td({ children }) {
           return <td>{enableGlossary ? highlightGlossaryInNode(children, setActiveTerm, "td") : children}</td>;
@@ -342,8 +545,8 @@ export default function MarkdownRenderer({
               ))}
             </div>
 
-            {/* Active Single Focused Card (ideal 1-screen mobile reading density!) */}
-            <div className={`p-5 sm:p-6 rounded-2xl border min-h-[240px] flex flex-col justify-between ${cardSections[safeIndex].cardTone}`}>
+            {/* Active Single Focused Card */}
+            <div className={`p-4 sm:p-6 rounded-2xl border min-h-[240px] flex flex-col justify-between ${cardSections[safeIndex].cardTone}`}>
               <div>
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <h3 className="text-base sm:text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
@@ -383,7 +586,7 @@ export default function MarkdownRenderer({
         ) : (
           <div className="space-y-4">
             {cardSections.map((sec, idx) => (
-              <div key={idx} className={`p-5 rounded-2xl border ${sec.cardTone}`}>
+              <div key={idx} className={`p-4 sm:p-5 rounded-2xl border ${sec.cardTone}`}>
                 {sec.heading && (
                   <h3 className="text-base sm:text-lg font-bold mb-2.5 tracking-tight text-zinc-900 dark:text-zinc-50">
                     {sec.heading}
