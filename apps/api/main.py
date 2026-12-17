@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -25,14 +25,27 @@ from apps.api.services.assessment_service import (
     start_assessment_session,
     submit_assessment_answers,
 )
+from apps.api.services.author_tracker import (
+    add_tracked_author,
+    list_tracked_authors,
+    remove_tracked_author,
+    search_openalex_authors,
+    sync_tracked_author_papers,
+)
 from apps.api.services.code_runner import list_coding_challenges, run_coding_challenge
 from apps.api.services.commute_and_portfolio import (
     build_offline_commute_pack,
+    complete_desk_task,
     export_notion_markdown_bundle,
+    list_desk_queue,
     promote_document_to_public_portfolio,
+    publish_document_to_notion_api,
+    save_for_desk,
     sync_offline_commute_events,
     synthesize_korean_audio,
+    transcribe_local_audio_bytes,
 )
+from apps.api.services.frontier_tracker import get_frontier_model_tracker
 from apps.api.services.insight_service import (
     create_living_knowledge_proposal_from_radar,
     generate_daily_briefing,
@@ -122,6 +135,23 @@ class PromotePublicRequest(BaseModel):
 
 class ImportBundleRequest(BaseModel):
     bundle_filename: str
+
+
+class TrackAuthorRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    openalex_author_id: str = Field(min_length=2, max_length=80)
+    affiliation: str = ""
+    orcid: str = ""
+    works_count: int = 0
+    cited_by_count: int = 0
+    focus_tags: list[str] = Field(default_factory=list)
+    notes_ko: str = ""
+
+
+class SaveForDeskRequest(BaseModel):
+    topic_slug: str = Field(min_length=1, max_length=120)
+    level: int = Field(default=3, ge=1, le=5)
+    note_ko: str = ""
 
 
 @asynccontextmanager
@@ -642,6 +672,90 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
             ]
         return {"latest_daily": daily, "latest_weekly": weekly, "reports": rows}
 
+    # ------------------------- A-2: Frontier Model Tracker -------------------------
+    @app.get("/api/v1/frontier-models")
+    def list_frontier_models() -> dict[str, Any]:
+        with _db() as conn:
+            return get_frontier_model_tracker(conn)
+
+    # ------------------------- A-4: Tracked Researchers (ORCID / OpenAlex) -------------------------
+    @app.get("/api/v1/authors")
+    def get_tracked_authors_api() -> dict[str, Any]:
+        with _db() as conn:
+            authors = list_tracked_authors(conn)
+        return {"total": len(authors), "authors": authors}
+
+    @app.get("/api/v1/authors/search")
+    def search_authors_api(q: str = Query(min_length=2, max_length=100)) -> dict[str, Any]:
+        candidates = search_openalex_authors(q, limit=6)
+        return {"query": q, "candidates": candidates}
+
+    @app.post("/api/v1/authors")
+    def add_author_api(req: TrackAuthorRequest) -> dict[str, Any]:
+        with _db() as conn:
+            try:
+                author = add_tracked_author(
+                    conn,
+                    name=req.name,
+                    openalex_author_id=req.openalex_author_id,
+                    affiliation=req.affiliation,
+                    orcid=req.orcid,
+                    works_count=req.works_count,
+                    cited_by_count=req.cited_by_count,
+                    focus_tags=req.focus_tags,
+                    notes_ko=req.notes_ko,
+                )
+                return {"status": "tracked", "author": author}
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.delete("/api/v1/authors/{author_id}")
+    def delete_author_api(author_id: int) -> dict[str, Any]:
+        with _db() as conn:
+            removed = remove_tracked_author(conn, author_id)
+        if not removed:
+            raise HTTPException(status_code=404, detail="Tracked author not found.")
+        return {"status": "removed", "author_id": author_id}
+
+    @app.post("/api/v1/authors/{author_id}/sync")
+    def sync_author_api(author_id: int) -> dict[str, Any]:
+        try:
+            return sync_tracked_author_papers(author_id=author_id, db_path=db_path)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    # ------------------------- A-5: Saved for Desk & Local $0 Audio Transcribe -------------------------
+    @app.get("/api/v1/learning/desk-queue")
+    def get_desk_queue_api() -> dict[str, Any]:
+        with _db() as conn:
+            items = list_desk_queue(conn)
+        return {"total": len(items), "items": items}
+
+    @app.post("/api/v1/learning/desk-queue")
+    def post_desk_queue_api(req: SaveForDeskRequest) -> dict[str, Any]:
+        with _db() as conn:
+            try:
+                item = save_for_desk(conn, topic_slug=req.topic_slug, level=req.level, note_ko=req.note_ko)
+                return {"status": "saved", "item": item}
+            except ValueError as exc:
+                raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/api/v1/learning/desk-queue/{task_id}/done")
+    def complete_desk_queue_api(task_id: int) -> dict[str, Any]:
+        with _db() as conn:
+            ok = complete_desk_task(conn, task_id)
+        if not ok:
+            raise HTTPException(status_code=404, detail="Desk task not found.")
+        return {"status": "completed", "task_id": task_id}
+
+    @app.post("/api/v1/audio/transcribe")
+    async def transcribe_audio_api(file: UploadFile = File(...), language: str = "ko") -> dict[str, Any]:
+        raw_bytes = await file.read()
+        try:
+            return transcribe_local_audio_bytes(raw_bytes, filename=file.filename or "recording.webm", language=language)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     @app.get("/api/v1/briefing")
     async def get_briefing(minutes: int = 15, tts: bool = False) -> dict[str, Any]:
         with _db() as conn:
@@ -840,6 +954,22 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
         with _db() as conn:
             try:
                 return promote_document_to_public_portfolio(
+                    conn,
+                    document_id=req.document_id,
+                    personal_commentary=req.personal_commentary,
+                    human_verified_confirmed=req.human_verified_confirmed,
+                    reproduced_experiment=req.reproduced_experiment,
+                )
+            except PermissionError as exc:
+                raise HTTPException(status_code=403, detail=str(exc)) from exc
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/v1/portfolio/publish-notion")
+    def publish_notion_api(req: PromotePublicRequest) -> dict[str, Any]:
+        with _db() as conn:
+            try:
+                return publish_document_to_notion_api(
                     conn,
                     document_id=req.document_id,
                     personal_commentary=req.personal_commentary,

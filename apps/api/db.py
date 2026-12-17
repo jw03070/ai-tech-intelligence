@@ -299,6 +299,7 @@ CREATE TABLE IF NOT EXISTS review_tasks (
     source_question_id INTEGER REFERENCES questions(id) ON DELETE SET NULL,
     due_at TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending', -- pending | completed | skipped
+    payload_json TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL,
     completed_at TEXT
 );
@@ -360,6 +361,20 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS tracked_authors (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    affiliation TEXT NOT NULL DEFAULT '',
+    openalex_author_id TEXT NOT NULL UNIQUE,
+    orcid TEXT NOT NULL DEFAULT '',
+    works_count INTEGER NOT NULL DEFAULT 0,
+    cited_by_count INTEGER NOT NULL DEFAULT 0,
+    focus_tags_json TEXT NOT NULL DEFAULT '[]',
+    notes_ko TEXT NOT NULL DEFAULT '',
+    last_synced_at TEXT,
+    created_at TEXT NOT NULL
+);
+
 -- Full-Text Search (FTS5) Virtual Tables for Korean + English technical search
 CREATE VIRTUAL TABLE IF NOT EXISTS fts_radar USING fts5(
     radar_item_id UNINDEXED,
@@ -406,6 +421,9 @@ def db_session(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
 def init_db(db_path: Path | None = None) -> None:
     with db_session(db_path) as conn:
         conn.executescript(SCHEMA_DDL)
+        rt_cols = {r["name"] for r in conn.execute("PRAGMA table_info(review_tasks)").fetchall()}
+        if "payload_json" not in rt_cols:
+            conn.execute("ALTER TABLE review_tasks ADD COLUMN payload_json TEXT NOT NULL DEFAULT '{}'")
         now = utc_now_iso()
         conn.execute(
             """

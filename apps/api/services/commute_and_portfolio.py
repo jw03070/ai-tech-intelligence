@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import re
 import sqlite3
+import tempfile
 from pathlib import Path
 from typing import Any
+
+import httpx
 
 from apps.api.config import Settings, get_settings
 from apps.api.db import db_session, utc_now_iso
@@ -417,3 +421,345 @@ verified_at: "{date_only}"
         "human_verified": True,
         "state_label_ko": STATE_LABELS_KO["research_ready"] if reproduced_experiment else "검증 완료 공개 노트",
     }
+
+
+def _markdown_to_notion_blocks(markdown_text: str, max_blocks: int = 80) -> list[dict[str, Any]]:
+    """Deterministically convert Markdown lines into Notion API v2022-06-28 block objects."""
+    blocks: list[dict[str, Any]] = []
+    in_code = False
+    code_lines: list[str] = []
+    code_lang = "plain text"
+
+    for raw_line in (markdown_text or "").splitlines():
+        if len(blocks) >= max_blocks:
+            break
+        line = raw_line.rstrip()
+        if line.startswith("```"):
+            if not in_code:
+                in_code = True
+                lang = line.strip("`").strip().lower()
+                code_lang = lang if lang in ("python", "bash", "json", "sql", "typescript", "javascript", "mermaid") else "plain text"
+                code_lines = []
+            else:
+                in_code = False
+                code_body = "\n".join(code_lines)[:1900]
+                blocks.append(
+                    {
+                        "object": "block",
+                        "type": "code",
+                        "code": {
+                            "rich_text": [{"type": "text", "text": {"content": code_body or " "}}],
+                            "language": code_lang,
+                        },
+                    }
+                )
+            continue
+
+        if in_code:
+            code_lines.append(line)
+            continue
+
+        stripped = line.strip()
+        if not stripped:
+            continue
+
+        if stripped.startswith("### "):
+            blocks.append(
+                {
+                    "object": "block",
+                    "type": "heading_3",
+                    "heading_3": {"rich_text": [{"type": "text", "text": {"content": stripped[4:][:1800]}}]},
+                }
+            )
+        elif stripped.startswith("## "):
+            blocks.append(
+                {
+                    "object": "block",
+                    "type": "heading_2",
+                    "heading_2": {"rich_text": [{"type": "text", "text": {"content": stripped[3:][:1800]}}]},
+                }
+            )
+        elif stripped.startswith("# "):
+            blocks.append(
+                {
+                    "object": "block",
+                    "type": "heading_1",
+                    "heading_1": {"rich_text": [{"type": "text", "text": {"content": stripped[2:][:1800]}}]},
+                }
+            )
+        elif stripped.startswith("- ") or stripped.startswith("* "):
+            blocks.append(
+                {
+                    "object": "block",
+                    "type": "bulleted_list_item",
+                    "bulleted_list_item": {"rich_text": [{"type": "text", "text": {"content": stripped[2:][:1800]}}]},
+                }
+            )
+        elif stripped.startswith("> "):
+            blocks.append(
+                {
+                    "object": "block",
+                    "type": "quote",
+                    "quote": {"rich_text": [{"type": "text", "text": {"content": stripped[2:][:1800]}}]},
+                }
+            )
+        else:
+            blocks.append(
+                {
+                    "object": "block",
+                    "type": "paragraph",
+                    "paragraph": {"rich_text": [{"type": "text", "text": {"content": stripped[:1800]}}]},
+                }
+            )
+    return blocks
+
+
+def publish_document_to_notion_api(
+    conn: sqlite3.Connection,
+    document_id: int,
+    personal_commentary: str,
+    human_verified_confirmed: bool,
+    reproduced_experiment: bool = False,
+    settings: Settings | None = None,
+    client: httpx.Client | None = None,
+) -> dict[str, Any]:
+    """A-3 / ADR-0005 One-Way Sink: Publish a Class-C verified Study note directly to Notion via official API."""
+    if not human_verified_confirmed:
+        raise PermissionError(
+            "Class C Governance Violation: Notion 발행은 직접 검토 확인(`human_verified_confirmed=True`)이 필수입니다."
+        )
+    if len((personal_commentary or "").strip()) < 10:
+        raise ValueError("Class C Governance: 직접 검증 코멘트를 10자 이상 입력해야 Notion에 발행할 수 있습니다.")
+
+    cfg = settings or get_settings()
+    token = (cfg.notion_token or "").strip()
+    parent_page_id = (cfg.notion_portfolio_parent_page_id or "").strip()
+    if not token or not parent_page_id:
+        raise ValueError(
+            "Notion API 미연결: `.env`에 `NOTION_TOKEN`과 `NOTION_PORTFOLIO_PARENT_PAGE_ID`를 설정하면 원클릭 자동 발행이 활성화됩니다."
+        )
+
+    bundle = export_notion_markdown_bundle(conn, document_id, personal_commentary)
+    row = conn.execute(
+        """
+        SELECT sd.id, sd.level, sd.title, sd.current_version_id, tt.module_code
+        FROM study_documents sd
+        JOIN tech_topics tt ON tt.id = sd.topic_id
+        WHERE sd.id = ?
+        """,
+        (document_id,),
+    ).fetchone()
+    if not row:
+        raise ValueError(f"StudyDocument {document_id} not found.")
+
+    page_title = f"[{row['module_code']} · Lv.{row['level']}] {row['title']}"
+    children = _markdown_to_notion_blocks(bundle["notion_markdown"], max_blocks=85)
+    payload = {
+        "parent": {"page_id": parent_page_id},
+        "properties": {
+            "title": {
+                "title": [{"type": "text", "text": {"content": page_title[:180]}}],
+            }
+        },
+        "children": children,
+    }
+
+    owns = client is None
+    http = client or httpx.Client(timeout=20.0)
+    try:
+        resp = http.post(
+            "https://api.notion.com/v1/pages",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Notion-Version": "2022-06-28",
+                "Content-Type": "application/json",
+            },
+            json=payload,
+        )
+    finally:
+        if owns:
+            http.close()
+
+    if resp.status_code not in (200, 201):
+        raise ValueError(f"Notion API 호출 실패 (HTTP {resp.status_code}): {resp.text[:240]}")
+
+    data = resp.json()
+    notion_page_id = str(data.get("id") or "")
+    notion_url = str(data.get("url") or "")
+    now = utc_now_iso()
+
+    conn.execute(
+        """
+        UPDATE study_documents
+        SET human_verified = 1, reproduced = MAX(reproduced, ?), updated_at = ?
+        WHERE id = ?
+        """,
+        (1 if reproduced_experiment else 0, now, document_id),
+    )
+    cur_pub = conn.execute(
+        """
+        INSERT INTO publications (
+            document_version_id, target_channel, external_path_or_id,
+            personal_commentary, human_verified_confirmed, published_at
+        ) VALUES (?, 'notion_api', ?, ?, 1, ?)
+        """,
+        (int(row["current_version_id"]), notion_url or notion_page_id, personal_commentary.strip(), now),
+    )
+    conn.execute(
+        """
+        INSERT INTO audit_logs (actor, action, target_ref, detail_json, created_at)
+        VALUES ('owner_ui', 'class_c_notion_api_publish', ?, ?, ?)
+        """,
+        (
+            notion_page_id,
+            json.dumps({"document_id": document_id, "notion_url": notion_url}, ensure_ascii=False),
+            now,
+        ),
+    )
+    return {
+        "publication_id": int(cur_pub.lastrowid),
+        "notion_page_id": notion_page_id,
+        "notion_url": notion_url,
+        "blocks_published": len(children),
+        "status": "published_to_notion",
+    }
+
+
+# ------------------------- A-5: Saved for Desk & Local $0 Audio STT -------------------------
+
+
+def list_desk_queue(conn: sqlite3.Connection, user_id: str = "owner") -> list[dict[str, Any]]:
+    """Return pending 'Saved for Desk' items (heavy math/coding saved during commute)."""
+    rows = conn.execute(
+        """
+        SELECT rt.id, rt.topic_id, rt.due_at, rt.status, rt.created_at,
+               tt.slug AS topic_slug, tt.name_ko AS topic_name_ko, tt.module_code,
+               COALESCE(rt.payload_json, '{}') AS payload_json
+        FROM review_tasks rt
+        JOIN tech_topics tt ON tt.id = rt.topic_id
+        WHERE rt.user_id = ? AND rt.trigger_reason = 'saved_for_desk' AND rt.status = 'pending'
+        ORDER BY rt.created_at DESC
+        LIMIT 30
+        """,
+        (user_id,),
+    ).fetchall()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        meta = {}
+        try:
+            meta = json.loads(r["payload_json"] or "{}")
+        except Exception:
+            meta = {}
+        out.append(
+            {
+                "id": int(r["id"]),
+                "topic_slug": r["topic_slug"],
+                "topic_name_ko": r["topic_name_ko"],
+                "module_code": r["module_code"],
+                "level": int(meta.get("level") or 3),
+                "note_ko": str(meta.get("note_ko") or "출퇴근 중 데스크톱 심화 복습용으로 저장"),
+                "created_at": r["created_at"],
+            }
+        )
+    return out
+
+
+def save_for_desk(
+    conn: sqlite3.Connection,
+    topic_slug: str,
+    level: int = 3,
+    note_ko: str = "",
+    user_id: str = "owner",
+) -> dict[str, Any]:
+    """Save a heavy math/coding topic into the Saved for Desk queue during commute."""
+    topic = conn.execute(
+        "SELECT id, slug, name_ko, module_code FROM tech_topics WHERE slug = ?",
+        (topic_slug,),
+    ).fetchone()
+    if not topic:
+        raise ValueError(f"Topic '{topic_slug}' not found.")
+
+    now = utc_now_iso()
+    # Ensure payload_json column exists cleanly for existing DBs
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(review_tasks)").fetchall()}
+    if "payload_json" not in cols:
+        conn.execute("ALTER TABLE review_tasks ADD COLUMN payload_json TEXT NOT NULL DEFAULT '{}'")
+
+    meta_json = json.dumps(
+        {"level": int(level), "note_ko": (note_ko or "").strip() or f"Lv.{level} 수식·코드 데스크톱 집중 복습"},
+        ensure_ascii=False,
+    )
+    cur = conn.execute(
+        """
+        INSERT INTO review_tasks (user_id, topic_id, trigger_reason, due_at, status, payload_json, created_at)
+        VALUES (?, ?, 'saved_for_desk', ?, 'pending', ?, ?)
+        """,
+        (user_id, int(topic["id"]), now, meta_json, now),
+    )
+    return {
+        "id": int(cur.lastrowid),
+        "topic_slug": topic["slug"],
+        "topic_name_ko": topic["name_ko"],
+        "module_code": topic["module_code"],
+        "level": int(level),
+        "note_ko": json.loads(meta_json)["note_ko"],
+        "created_at": now,
+    }
+
+
+def complete_desk_task(conn: sqlite3.Connection, task_id: int, user_id: str = "owner") -> bool:
+    cur = conn.execute(
+        """
+        UPDATE review_tasks
+        SET status = 'completed'
+        WHERE id = ? AND user_id = ? AND trigger_reason = 'saved_for_desk'
+        """,
+        (task_id, user_id),
+    )
+    return cur.rowcount > 0
+
+
+def transcribe_local_audio_bytes(
+    audio_bytes: bytes,
+    filename: str = "recording.webm",
+    language: str = "ko",
+) -> dict[str, Any]:
+    """A-5 Zero-Cost Local STT: Transcribe uploaded commute audio via local `faster-whisper` if installed."""
+    if not audio_bytes:
+        raise ValueError("Empty audio payload.")
+
+    try:
+        fw = importlib.import_module("faster_whisper")
+    except ModuleNotFoundError:
+        return {
+            "status": "engine_not_installed",
+            "engine": "none",
+            "transcript": "",
+            "message_ko": (
+                "로컬 무료 전사 엔진(`faster-whisper`)이 아직 설치되지 않았습니다. "
+                "지금은 브라우저 내장 '음성으로 답변(STT)'을 바로 사용할 수 있으며, "
+                "로컬 오디오 파일 전사를 켜려면 PC에서 `uv pip install faster-whisper`를 1회 실행하세요 ($0)."
+            ),
+        }
+
+    suffix = Path(filename).suffix or ".webm"
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+        tmp.write(audio_bytes)
+        tmp_path = Path(tmp.name)
+
+    try:
+        model = fw.WhisperModel("base", device="cpu", compute_type="int8")
+        segments, info = model.transcribe(str(tmp_path), language=language, vad_filter=True)
+        transcript = " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
+        return {
+            "status": "ok",
+            "engine": "faster-whisper-base-int8",
+            "language": getattr(info, "language", language),
+            "transcript": transcript,
+            "cost_usd": 0.0,
+        }
+    finally:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except Exception:
+            pass

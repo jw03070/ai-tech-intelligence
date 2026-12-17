@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Award,
+  Bookmark,
   BookMarked,
   BookOpen,
   CheckCircle2,
@@ -19,6 +20,7 @@ import {
   Home,
   Layers,
   Lightbulb,
+  Menu,
   Mic,
   MicOff,
   Moon,
@@ -33,7 +35,9 @@ import {
   Sparkles,
   Sun,
   Terminal,
+  Trash2,
   Type,
+  Users,
   Volume2,
   X,
   Youtube,
@@ -208,6 +212,62 @@ interface TopicGraphPayload {
   };
 }
 
+interface FrontierModelItem {
+  slug: string;
+  model_name: string;
+  lab: string;
+  release_window: string;
+  weights_type: string;
+  params_summary: string;
+  context_length: string;
+  evidence_label: string;
+  report_url: string;
+  secondary_url: string;
+  architecture_highlights_ko: string;
+  post_training_ko: string;
+  key_takeaway_ko: string;
+  techniques: Array<{
+    label: string;
+    topic_slug: string;
+    module_code: string;
+    topic_name_ko: string;
+    mastery_state: string;
+  }>;
+}
+
+interface TrackedAuthorItem {
+  id: number;
+  name: string;
+  affiliation: string;
+  openalex_author_id: string;
+  orcid: string;
+  works_count: number;
+  cited_by_count: number;
+  focus_tags: string[];
+  notes_ko: string;
+  last_synced_at?: string | null;
+}
+
+interface AuthorCandidate {
+  openalex_author_id: string;
+  name: string;
+  affiliation: string;
+  orcid: string;
+  works_count: number;
+  cited_by_count: number;
+  focus_tags: string[];
+}
+
+interface DeskQueueItem {
+  id: number;
+  topic_slug: string;
+  topic_name_ko: string;
+  module_code: string;
+  level: number;
+  note_ko: string;
+  created_at: string;
+}
+
 const LEVEL_LABELS_KO: Record<number, string> = {
   1: "Lv.1 그림",
   2: "Lv.2 개념",
@@ -326,6 +386,18 @@ export default function AtlasWorkspace() {
   const [mobileStudyExtrasOpen, setMobileStudyExtrasOpen] = useState(false);
   const [homeSectorId, setHomeSectorId] = useState<string>("LLM_Basic");
   const [homeQuickSearch, setHomeQuickSearch] = useState("");
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+
+  // Group A States: Frontier Tracker, Author Tracker, Saved for Desk, Notion API
+  const [frontierModels, setFrontierModels] = useState<FrontierModelItem[]>([]);
+  const [trackedAuthors, setTrackedAuthors] = useState<TrackedAuthorItem[]>([]);
+  const [authorPanelOpen, setAuthorPanelOpen] = useState(false);
+  const [authorSearchQuery, setAuthorSearchQuery] = useState("");
+  const [authorCandidates, setAuthorCandidates] = useState<AuthorCandidate[]>([]);
+  const [searchingAuthors, setSearchingAuthors] = useState(false);
+  const [syncingAuthorId, setSyncingAuthorId] = useState<number | null>(null);
+  const [deskQueue, setDeskQueue] = useState<DeskQueueItem[]>([]);
+  const [publishingNotion, setPublishingNotion] = useState(false);
 
   // Sandboxed Coding Challenge Lab State (Phase 7)
   const [challenges, setChallenges] = useState<CodingChallengeItem[]>([]);
@@ -418,15 +490,19 @@ export default function AtlasWorkspace() {
 
   const refreshAllOnline = useCallback(async () => {
     try {
-      const [dashRes, topicsRes, radarRes, insRes, draftRes, graphRes, chalRes] = await Promise.all([
-        fetch("/api/v1/dashboard"),
-        fetch("/api/v1/topics"),
-        fetch("/api/v1/radar?limit=100"),
-        fetch("/api/v1/insights"),
-        fetch("/api/v1/study/drafts/pending"),
-        fetch("/api/v1/topics/graph"),
-        fetch("/api/v1/coding-challenges"),
-      ]);
+      const [dashRes, topicsRes, radarRes, insRes, draftRes, graphRes, chalRes, frontierRes, authorsRes, deskRes] =
+        await Promise.all([
+          fetch("/api/v1/dashboard"),
+          fetch("/api/v1/topics"),
+          fetch("/api/v1/radar?limit=100"),
+          fetch("/api/v1/insights"),
+          fetch("/api/v1/study/drafts/pending"),
+          fetch("/api/v1/topics/graph"),
+          fetch("/api/v1/coding-challenges"),
+          fetch("/api/v1/frontier-models"),
+          fetch("/api/v1/authors"),
+          fetch("/api/v1/learning/desk-queue"),
+        ]);
       if (!dashRes.ok) throw new Error("API unavailable");
       const dash = (await dashRes.json()) as DashboardData;
       const topData = await topicsRes.json();
@@ -435,6 +511,9 @@ export default function AtlasWorkspace() {
       const drData = await draftRes.json();
       const graphData = graphRes.ok ? ((await graphRes.json()) as TopicGraphPayload) : null;
       const chalData = chalRes.ok ? await chalRes.json() : { challenges: [] };
+      const frontierData = frontierRes.ok ? await frontierRes.json() : { models: [] };
+      const authorsData = authorsRes.ok ? await authorsRes.json() : { authors: [] };
+      const deskData = deskRes.ok ? await deskRes.json() : { items: [] };
 
       setIsOffline(false);
       setDashboard(dash);
@@ -442,6 +521,9 @@ export default function AtlasWorkspace() {
       setRadarItems(radData.items || []);
       setInsights(insData);
       setPendingDrafts(drData.drafts || []);
+      setFrontierModels(frontierData.models || []);
+      setTrackedAuthors(authorsData.authors || []);
+      setDeskQueue(deskData.items || []);
       if (graphData) setTopicGraph(graphData);
       if (chalData.challenges && chalData.challenges.length > 0) {
         setChallenges(chalData.challenges);
@@ -854,6 +936,110 @@ export default function AtlasWorkspace() {
     } else {
       const err = await res.json();
       showToast(err.detail || "Class C 승격 조건(직접 검증 체크 + 10자 이상 검증 노트)을 확인하세요.");
+    }
+  };
+
+  const handlePublishNotionApi = async () => {
+    if (!studyPayload?.document) return;
+    setPublishingNotion(true);
+    try {
+      const res = await fetch("/api/v1/portfolio/publish-notion", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          document_id: studyPayload.document.id,
+          personal_commentary: portfolioCommentary,
+          human_verified_confirmed: humanVerifiedCheck,
+          reproduced_experiment: reproducedCheck,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        showToast(`Notion API 발행 완료 (${data.blocks_published || 0}블록)!`);
+      } else {
+        showToast(data.detail || "Notion API 발행 조건 또는 .env 토큰 설정을 확인하세요.");
+      }
+    } finally {
+      setPublishingNotion(false);
+    }
+  };
+
+  const handleSearchAuthors = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authorSearchQuery.trim()) return;
+    setSearchingAuthors(true);
+    try {
+      const res = await fetch(`/api/v1/authors/search?q=${encodeURIComponent(authorSearchQuery.trim())}`);
+      if (res.ok) {
+        const data = await res.json();
+        setAuthorCandidates(data.candidates || []);
+      }
+    } finally {
+      setSearchingAuthors(false);
+    }
+  };
+
+  const handleTrackAuthor = async (cand: AuthorCandidate) => {
+    const res = await fetch("/api/v1/authors", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...cand, notes_ko: "" }),
+    });
+    if (res.ok) {
+      setAuthorCandidates([]);
+      setAuthorSearchQuery("");
+      await refreshAllOnline();
+      showToast(`연구자 추적 등록: ${cand.name} (${cand.openalex_author_id})`);
+    }
+  };
+
+  const handleSyncAuthor = async (authorId: number) => {
+    setSyncingAuthorId(authorId);
+    try {
+      const res = await fetch(`/api/v1/authors/${authorId}/sync`, { method: "POST" });
+      if (res.ok) {
+        const data = await res.json();
+        await refreshAllOnline();
+        showToast(`${data.author_name}: 논문 ${data.fetched}편 조회 (신규 ${data.inserted_radar}편 반영)`);
+      }
+    } finally {
+      setSyncingAuthorId(null);
+    }
+  };
+
+  const handleDeleteAuthor = async (authorId: number) => {
+    const res = await fetch(`/api/v1/authors/${authorId}`, { method: "DELETE" });
+    if (res.ok) {
+      await refreshAllOnline();
+      showToast("연구자 추적을 해제했습니다.");
+    }
+  };
+
+  const handleSaveForDesk = async (slug: string, level: number) => {
+    if (isOffline) {
+      showToast("오프라인에서는 온라인 재연결 후 데스크 보관함을 사용할 수 있습니다.");
+      return;
+    }
+    const res = await fetch("/api/v1/learning/desk-queue", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        topic_slug: slug,
+        level,
+        note_ko: `모바일 출퇴근 중 저장 · Lv.${level} 수식/코드 집중 복습`,
+      }),
+    });
+    if (res.ok) {
+      await refreshAllOnline();
+      showToast("데스크톱 복습함에 저장했습니다! PC에서 이어서 보세요.");
+    }
+  };
+
+  const handleCompleteDeskTask = async (taskId: number) => {
+    const res = await fetch(`/api/v1/learning/desk-queue/${taskId}/done`, { method: "POST" });
+    if (res.ok) {
+      await refreshAllOnline();
+      showToast("데스크톱 복습 항목을 완료 처리했습니다.");
     }
   };
 
@@ -1338,12 +1524,117 @@ export default function AtlasWorkspace() {
               </div>
               <button
                 type="button"
+                onClick={() => setAuthorPanelOpen((o) => !o)}
+                className="inline-flex items-center gap-1 px-3 h-10 rounded-xl text-xs font-bold bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/50"
+              >
+                <Users className="w-4 h-4 text-emerald-500" /> 연구자 ({trackedAuthors.length})
+              </button>
+              <button
+                type="button"
                 onClick={() => setClipOpen((o) => !o)}
                 className="inline-flex items-center gap-1 px-3 h-10 rounded-xl text-xs font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
               >
                 <PlusCircle className="w-4 h-4" /> 등록
               </button>
             </div>
+
+            {authorPanelOpen && (
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-zinc-900 border border-emerald-500/35 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold inline-flex items-center gap-1.5">
+                    <Users className="w-4 h-4 text-emerald-500" /> 관심 연구자 · 연구그룹 추적 (OpenAlex ID / ORCID)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAuthorPanelOpen(false)}
+                    className="p-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <form onSubmit={handleSearchAuthors} className="flex gap-2">
+                  <input
+                    value={authorSearchQuery}
+                    onChange={(e) => setAuthorSearchQuery(e.target.value)}
+                    placeholder="연구자 영문명 검색 (예: Tri Dao, Noam Shazeer, Ilya Sutskever...)"
+                    className="flex-1 h-10 px-3 rounded-xl text-xs bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800"
+                  />
+                  <button
+                    type="submit"
+                    disabled={searchingAuthors || isOffline}
+                    className="px-3.5 h-10 rounded-xl text-xs font-bold bg-emerald-500 text-zinc-950 disabled:opacity-40"
+                  >
+                    {searchingAuthors ? "검색 중..." : "ORCID 조회"}
+                  </button>
+                </form>
+
+                {authorCandidates.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] text-zinc-500">동명이인 구분 결과 (소속 · OpenAlex ID · ORCID 확인 후 등록):</div>
+                    {authorCandidates.map((c) => (
+                      <div
+                        key={c.openalex_author_id}
+                        className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold truncate">
+                            {c.name} <span className="font-mono text-[10px] text-emerald-500">({c.openalex_author_id})</span>
+                          </div>
+                          <div className="text-[11px] text-zinc-500 truncate">
+                            {c.affiliation} · 논문 {c.works_count} · 인용 {c.cited_by_count.toLocaleString()}
+                            {c.orcid ? ` · ORCID ${c.orcid}` : ""}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleTrackAuthor(c)}
+                          className="shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-500 text-zinc-950"
+                        >
+                          추적
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {trackedAuthors.length > 0 ? (
+                  <div className="divide-y divide-zinc-100 dark:divide-zinc-800 border-t border-zinc-100 dark:border-zinc-800 pt-2">
+                    {trackedAuthors.map((a) => (
+                      <div key={a.id} className="py-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold truncate">
+                            {a.name} <span className="font-mono text-[10px] text-zinc-400">{a.openalex_author_id}</span>
+                          </div>
+                          <div className="text-[11px] text-zinc-500 truncate">
+                            {a.affiliation} · 인용 {a.cited_by_count.toLocaleString()}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={syncingAuthorId === a.id || isOffline}
+                            onClick={() => handleSyncAuthor(a.id)}
+                            className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
+                          >
+                            {syncingAuthorId === a.id ? "동기화..." : "논문 동기화"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteAuthor(a.id)}
+                            aria-label="연구자 삭제"
+                            className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-500"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-xs text-zinc-500">아직 등록된 연구자가 없습니다. 위 검색창에서 연구자를 조회해 추가하세요.</div>
+                )}
+              </div>
+            )}
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               {[
                 ["", "전체"],
@@ -1599,30 +1890,39 @@ export default function AtlasWorkspace() {
                       <h1 className="text-lg sm:text-xl font-bold leading-snug mb-3.5">
                         {studyPayload.document.title}
                       </h1>
-                      <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2 mb-5">
+                      <div className="grid grid-cols-4 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 mb-5">
                         <button
                           type="button"
                           onClick={playStudyAudio}
-                          className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25"
+                          className="inline-flex items-center justify-center gap-1 px-2 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25"
                         >
                           <Volume2 className="w-4 h-4 shrink-0" />
-                          <span>음성 듣기</span>
+                          <span>음성</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => handleMarkStudying(studyPayload.topic.slug)}
-                          className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 hover:bg-sky-500/25"
+                          className="inline-flex items-center justify-center gap-1 px-2 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 hover:bg-sky-500/25"
                         >
                           <CheckCircle2 className="w-4 h-4 shrink-0" />
-                          <span>읽음 표시</span>
+                          <span>읽음</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => handleStartQuiz(studyPayload.topic.slug, Math.max(2, studyPayload.document!.level))}
-                          className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-bold bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950"
+                          className="inline-flex items-center justify-center gap-1 px-2 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-bold bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950"
                         >
                           <ClipboardCheck className="w-4 h-4 shrink-0" />
-                          <span>퀴즈 풀기</span>
+                          <span>퀴즈</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSaveForDesk(studyPayload.topic.slug, Math.max(3, studyPayload.document!.level))}
+                          title="출퇴근 중 저장 → PC에서 집중 복습"
+                          className="inline-flex items-center justify-center gap-1 px-2 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500/25"
+                        >
+                          <Bookmark className="w-4 h-4 shrink-0" />
+                          <span>데스크</span>
                         </button>
                       </div>
 
@@ -2229,6 +2529,50 @@ export default function AtlasWorkspace() {
               </div>
             )}
 
+            {/* A-5: Saved for Desk Queue (Commute -> Desktop deep study handoff) */}
+            {deskQueue.length > 0 && (
+              <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/80 border border-amber-500/30 space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <Bookmark className="w-4 h-4 text-amber-500" />
+                  <h2 className="text-sm font-bold">데스크톱 복습함 ({deskQueue.length})</h2>
+                </div>
+                <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                  {deskQueue.map((item) => (
+                    <div key={item.id} className="py-2.5 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold truncate">
+                          <span className="font-mono text-amber-500 mr-1.5">{item.module_code}</span>
+                          {item.topic_name_ko}
+                        </div>
+                        <div className="text-[11px] text-zinc-500 truncate">{item.note_ko}</div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedTopicSlug(item.topic_slug);
+                            setSelectedLevel(item.level);
+                            loadStudy(item.topic_slug, item.level);
+                            setTab("study");
+                          }}
+                          className="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
+                        >
+                          열기
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCompleteDeskTask(item.id)}
+                          className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"
+                        >
+                          완료
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Compact Mastery & Quiz List */}
             <div className="rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
               <div className="p-3.5 border-b border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
@@ -2308,9 +2652,78 @@ export default function AtlasWorkspace() {
           </div>
         )}
 
-        {/* ================= INSIGHTS & CLASS B DIFFS TAB ================= */}
+        {/* ================= INSIGHTS, FRONTIER TRACKER & CLASS B DIFFS TAB ================= */}
         {tab === "insights" && (
-          <div className="grid lg:grid-cols-12 gap-5">
+          <div className="space-y-5 max-w-6xl mx-auto">
+            {/* A-2: Frontier Model Technical Report Tracker (Bidirectional Study Links) */}
+            {frontierModels.length > 0 && (
+              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-emerald-500" />
+                    <h2 className="text-sm sm:text-base font-bold">프론티어 모델 기술 보고서 비교 ({frontierModels.length})</h2>
+                  </div>
+                  <span className="text-[11px] text-zinc-500">기법 클릭 → Study 교재 직행</span>
+                </div>
+                <div className="grid md:grid-cols-2 gap-3">
+                  {frontierModels.map((fm) => (
+                    <div
+                      key={fm.slug}
+                      className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+                              {fm.lab}
+                            </span>
+                            <EvidenceBadge badge={fm.evidence_label} />
+                            <span className="text-[10px] font-mono text-zinc-500">{fm.release_window}</span>
+                          </div>
+                          <a
+                            href={fm.report_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-sm font-extrabold hover:text-emerald-400 inline-flex items-center gap-1"
+                          >
+                            {fm.model_name} <ExternalLink className="w-3.5 h-3.5 opacity-60" />
+                          </a>
+                          <div className="text-[11px] font-mono text-zinc-500 mt-0.5">
+                            {fm.params_summary} · {fm.context_length}
+                          </div>
+                        </div>
+                      </div>
+                      <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                        {fm.architecture_highlights_ko}
+                      </p>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                        <strong className="text-zinc-700 dark:text-zinc-200">사후학습:</strong> {fm.post_training_ko}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {fm.techniques.map((tech) => (
+                          <button
+                            key={`${fm.slug}-${tech.topic_slug}`}
+                            type="button"
+                            onClick={() => {
+                              setSelectedTopicSlug(tech.topic_slug);
+                              setSelectedLevel(1);
+                              loadStudy(tech.topic_slug, 1);
+                              setTab("study");
+                              window.scrollTo({ top: 0, behavior: "smooth" });
+                            }}
+                            className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 hover:border-emerald-500 text-emerald-600 dark:text-emerald-300"
+                          >
+                            {tech.module_code ? `${tech.module_code} · ` : ""}{tech.label} →
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="grid lg:grid-cols-12 gap-5">
             <div className="lg:col-span-7 p-5 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
               <h2 className="text-sm font-bold mb-3">Weekly Research Digest (정규화 비교 리포트)</h2>
               <MarkdownRenderer content={insights.latest_weekly?.body_markdown || "주간 리포트 준비 중..."} />
@@ -2325,7 +2738,7 @@ export default function AtlasWorkspace() {
               </div>
               {pendingDrafts.length === 0 ? (
                 <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500">
-                  현재 대기 중인 Class B Diff가 없습니다. Radar 탭에서 항목의 &apos;Class B Study 갱신 제안&apos; 버튼을 눌러 생성해 볼 수 있습니다.
+                  현재 대기 중인 Class B Diff가 없습니다. Radar 탭에서 항목의 &apos;반영 제안&apos; 버튼을 눌러 생성해 볼 수 있습니다.
                 </div>
               ) : (
                 pendingDrafts.map((d) => (
@@ -2349,6 +2762,7 @@ export default function AtlasWorkspace() {
                   </div>
                 ))
               )}
+            </div>
             </div>
           </div>
         )}
@@ -2407,16 +2821,24 @@ export default function AtlasWorkspace() {
               <button
                 type="button"
                 onClick={handleExportNotion}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700"
+                className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700"
               >
-                Notion 호환 Markdown 내보내기
+                Notion Markdown 복사
+              </button>
+              <button
+                type="button"
+                disabled={publishingNotion || isOffline}
+                onClick={handlePublishNotionApi}
+                className="px-4 py-2.5 rounded-xl text-xs font-bold bg-sky-500 text-zinc-950 hover:bg-sky-400 disabled:opacity-40"
+              >
+                {publishingNotion ? "Notion 발행 중..." : "Notion API 직접 발행"}
               </button>
               <button
                 type="button"
                 onClick={handlePromoteClassC}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
+                className="px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
               >
-                Class C 직접 검증 완료 → knowledge/public/ 승격
+                Class C → knowledge/public/ 승격
               </button>
             </div>
 
@@ -2602,8 +3024,90 @@ export default function AtlasWorkspace() {
         </div>
       )}
 
-      {/* Mobile Bottom 4-Tab Bar (< 1024px) */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md grid grid-cols-4">
+      {/* A-1: Mobile More Menu Sheet (Direct Access to Insights/Frontier/Diffs/Portfolio/Desk/Authors) */}
+      {mobileMoreOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end justify-center lg:hidden"
+          onClick={() => setMobileMoreOpen(false)}
+        >
+          <div
+            className="w-full rounded-t-3xl bg-white dark:bg-zinc-950 border-t border-zinc-200 dark:border-zinc-800 p-4 pb-8 space-y-2.5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-1 pb-1">
+              <span className="text-sm font-extrabold">전체 메뉴</span>
+              <button
+                type="button"
+                onClick={() => setMobileMoreOpen(false)}
+                className="p-1.5 rounded-xl hover:bg-zinc-200 dark:hover:bg-zinc-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            {[
+              {
+                label: "프론티어 모델 비교 & 주간 정리",
+                badge: pendingDrafts.length > 0 ? `Diff ${pendingDrafts.length}` : `${frontierModels.length}모델`,
+                icon: FileDiff,
+                action: () => setTab("insights"),
+              },
+              {
+                label: "내 노트 공개 (GitHub · Notion API)",
+                badge: "Class C",
+                icon: ShieldCheck,
+                action: () => setTab("portfolio"),
+              },
+              {
+                label: "데스크톱 복습함 (Saved for Desk)",
+                badge: `${deskQueue.length}건`,
+                icon: Bookmark,
+                action: () => setTab("review"),
+              },
+              {
+                label: "관심 연구자 추적 (ORCID / OpenAlex)",
+                badge: `${trackedAuthors.length}명`,
+                icon: Users,
+                action: () => {
+                  setAuthorPanelOpen(true);
+                  setTab("radar");
+                },
+              },
+              {
+                label: "쉬운 AI 용어 사전",
+                badge: `${AI_GLOSSARY.length}개`,
+                icon: BookMarked,
+                action: () => setGlossaryOpen(true),
+              },
+            ].map((row) => {
+              const RowIcon = row.icon;
+              return (
+                <button
+                  key={row.label}
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    row.action();
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  className="w-full px-3.5 py-3.5 min-h-[52px] rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-left active:scale-[0.99]"
+                >
+                  <span className="inline-flex items-center gap-2.5 text-sm font-bold">
+                    <RowIcon className="w-4 h-4 text-emerald-500" />
+                    {row.label}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-mono text-zinc-500">
+                    {row.badge}
+                    <ChevronRight className="w-4 h-4" />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Bottom 5-Tab Bar (< 1024px) */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md grid grid-cols-5">
         {(
           [
             ["home", "홈", Home],
@@ -2624,6 +3128,19 @@ export default function AtlasWorkspace() {
             {label}
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => setMobileMoreOpen(true)}
+          className={`relative flex flex-col items-center justify-center py-2.5 text-[11px] font-semibold ${
+            tab === "insights" || tab === "portfolio" || mobileMoreOpen ? "text-emerald-500" : "text-zinc-500"
+          }`}
+        >
+          <Menu className="w-5 h-5 mb-0.5" />
+          더보기
+          {pendingDrafts.length > 0 && (
+            <span className="absolute top-1.5 right-3 w-2 h-2 rounded-full bg-amber-500" />
+          )}
+        </button>
       </nav>
     </div>
   );
