@@ -61,6 +61,69 @@ class SynthesizeAudioRequest(BaseModel):
     force: bool = False
 
 
+class QuickClipRequest(BaseModel):
+    url: str
+    title: str
+    notes: str = ""
+    item_type: str = "paper"
+
+
+class RadarFeedbackRequest(BaseModel):
+    user_status: str = Field(default="saved", pattern="^(unread|read|saved|dismissed)$")
+    user_rating: int = Field(default=0, ge=-1, le=5)
+
+
+class ProposeFromRadarRequest(BaseModel):
+    radar_item_id: int
+    document_id: int | None = None
+
+
+class OfflineSyncRequest(BaseModel):
+    events: list[dict[str, Any]]
+
+
+class LearningSessionRequest(BaseModel):
+    topic_slug: str
+    mode: str = "desk"
+    duration_minutes: int = 15
+    summary_ko: str = "Study 문서 정독"
+    user_confirmed: bool = True
+    client_event_id: str | None = None
+
+
+class StartAssessmentRequest(BaseModel):
+    topic_slug: str
+    target_level: int = 2
+    mode: str = "desk"
+    max_questions: int = 6
+
+
+class SubmitAnswersRequest(BaseModel):
+    answers: list[dict[str, Any]]
+    user_confirmed: bool = True
+
+
+class OverrideAttemptRequest(BaseModel):
+    new_score: float = Field(ge=0.0, le=100.0)
+    reason: str = Field(min_length=3)
+
+
+class PortfolioExportRequest(BaseModel):
+    document_id: int
+    personal_commentary: str = ""
+
+
+class PromotePublicRequest(BaseModel):
+    document_id: int
+    personal_commentary: str
+    human_verified_confirmed: bool = False
+    reproduced_experiment: bool = False
+
+
+class ImportBundleRequest(BaseModel):
+    bundle_filename: str
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
@@ -249,12 +312,6 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
             ]
         return {"total": len(items), "items": items}
 
-    class QuickClipRequest(BaseModel):
-        url: str
-        title: str
-        notes: str = ""
-        item_type: str = "paper"
-
     @app.post("/api/v1/radar/clip")
     def quick_clip_url(req: QuickClipRequest) -> dict[str, Any]:
         norm = normalize_url(req.url)
@@ -282,10 +339,6 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
         with _db() as conn:
             res = ingest_collected_items(conn, "frontier-labs-rss", [raw])
         return {"status": "clipped", **res}
-
-    class RadarFeedbackRequest(BaseModel):
-        user_status: str = Field(default="saved", pattern="^(unread|read|saved|dismissed)$")
-        user_rating: int = Field(default=0, ge=-1, le=5)
 
     @app.patch("/api/v1/radar/{radar_id}/feedback")
     def update_radar_feedback(radar_id: int, req: RadarFeedbackRequest) -> dict[str, Any]:
@@ -546,10 +599,6 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
             drafts = [{**dict(r), "gate_checks": json.loads(r["gate_checks_json"] or "{}")} for r in rows]
         return {"drafts": drafts}
 
-    class ProposeFromRadarRequest(BaseModel):
-        radar_item_id: int
-        document_id: int | None = None
-
     @app.post("/api/v1/study/drafts/propose-from-radar")
     def propose_from_radar(req: ProposeFromRadarRequest) -> dict[str, Any]:
         with _db() as conn:
@@ -663,9 +712,6 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
             synthesize_audio=synthesize_audio,
         )
 
-    class OfflineSyncRequest(BaseModel):
-        events: list[dict[str, Any]]
-
     @app.post("/api/v1/learning/sync")
     def post_offline_sync(req: OfflineSyncRequest) -> dict[str, Any]:
         with _db() as conn:
@@ -722,14 +768,6 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
         ]
         return {"topics": items, "pending_reviews": reviews, "recent_assessments": recent_assessments}
 
-    class LearningSessionRequest(BaseModel):
-        topic_slug: str
-        mode: str = "desk"
-        duration_minutes: int = 15
-        summary_ko: str = "Study 문서 정독"
-        user_confirmed: bool = True
-        client_event_id: str | None = None
-
     @app.post("/api/v1/learning/sessions")
     def create_learning_session_api(req: LearningSessionRequest) -> dict[str, Any]:
         with _db() as conn:
@@ -746,12 +784,6 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
             except (ValueError, PermissionError) as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    class StartAssessmentRequest(BaseModel):
-        topic_slug: str
-        target_level: int = 2
-        mode: str = "desk"
-        max_questions: int = 6
-
     @app.post("/api/v1/assessments")
     def create_assessment_api(req: StartAssessmentRequest) -> dict[str, Any]:
         with _db() as conn:
@@ -766,10 +798,6 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    class SubmitAnswersRequest(BaseModel):
-        answers: list[dict[str, Any]]
-        user_confirmed: bool = True
-
     @app.post("/api/v1/assessments/{assessment_id}/answers")
     def submit_answers_api(assessment_id: int, req: SubmitAnswersRequest) -> dict[str, Any]:
         with _db() as conn:
@@ -783,10 +811,6 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
             except (ValueError, PermissionError) as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    class OverrideAttemptRequest(BaseModel):
-        new_score: float = Field(ge=0.0, le=100.0)
-        reason: str = Field(min_length=3)
-
     @app.post("/api/v1/attempts/{attempt_id}/override")
     def override_attempt_api(attempt_id: int, req: OverrideAttemptRequest) -> dict[str, Any]:
         with _db() as conn:
@@ -796,10 +820,6 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     # ------------------------- Portfolio (Class C) -------------------------
-    class PortfolioExportRequest(BaseModel):
-        document_id: int
-        personal_commentary: str = ""
-
     @app.post("/api/v1/portfolio/export-notion")
     def export_notion_api(req: PortfolioExportRequest) -> dict[str, Any]:
         with _db() as conn:
@@ -807,12 +827,6 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
                 return export_notion_markdown_bundle(conn, req.document_id, req.personal_commentary)
             except ValueError as exc:
                 raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-    class PromotePublicRequest(BaseModel):
-        document_id: int
-        personal_commentary: str
-        human_verified_confirmed: bool = False
-        reproduced_experiment: bool = False
 
     @app.post("/api/v1/portfolio/promote-public")
     def promote_public_api(req: PromotePublicRequest) -> dict[str, Any]:
@@ -951,9 +965,6 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
             "queue_bundle_path": outcome.queue_bundle_path,
             "fallback_reason": outcome.fallback_reason,
         }
-
-    class ImportBundleRequest(BaseModel):
-        bundle_filename: str
 
     @app.post("/api/v1/admin/jobs/import")
     def import_bundle_api(req: ImportBundleRequest) -> dict[str, Any]:

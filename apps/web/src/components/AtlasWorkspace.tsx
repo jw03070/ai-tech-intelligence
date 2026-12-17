@@ -283,6 +283,7 @@ export default function AtlasWorkspace() {
 
   // Assessment & Oral STT State
   const [quizSession, setQuizSession] = useState<QuizSessionState | null>(null);
+  const [loadingQuiz, setLoadingQuiz] = useState(false);
   const [quizAnswers, setQuizAnswers] = useState<Record<number, string>>({});
   const [gradedResult, setGradedResult] = useState<GradedResult | null>(null);
   const [recordingQId, setRecordingQId] = useState<number | null>(null);
@@ -676,18 +677,36 @@ export default function AtlasWorkspace() {
   const handleStartQuiz = async (slug: string, level: number, mode = "desk") => {
     setGradedResult(null);
     setQuizAnswers({});
+    setQuizSession(null);
+    setLoadingQuiz(true);
     setTab("review");
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
     try {
       const res = await fetch("/api/v1/assessments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ topic_slug: slug, target_level: level, mode }),
       });
-      if (!res.ok) throw new Error("quiz_err");
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(
+          typeof errBody?.detail === "string"
+            ? errBody.detail
+            : `퀴즈 불러오기 실패 (HTTP ${res.status})`,
+        );
+      }
       const data = (await res.json()) as QuizSessionState;
       setQuizSession(data);
-    } catch {
-      showToast("오프라인 모드에서는 아래 오프라인 퀴즈 덱을 사용하세요.");
+    } catch (err) {
+      if (isOffline) {
+        showToast("오프라인 모드에서는 아래 오프라인 퀴즈 덱을 사용하세요.");
+      } else {
+        showToast(err instanceof Error ? err.message : "퀴즈를 불러오지 못했습니다.");
+      }
+    } finally {
+      setLoadingQuiz(false);
     }
   };
 
@@ -709,9 +728,15 @@ export default function AtlasWorkspace() {
       const data = (await res.json()) as GradedResult;
       setGradedResult(data);
       setQuizSession(null);
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
       await refreshAllOnline();
       await loadStudy(selectedTopicSlug, selectedLevel);
       showToast(`채점 완료: ${data.total_score}점 (${data.skill_state.current_state_ko})`);
+    } else {
+      const errBody = await res.json().catch(() => ({}));
+      showToast(typeof errBody?.detail === "string" ? errBody.detail : `채점 실패 (HTTP ${res.status})`);
     }
   };
 
@@ -1837,7 +1862,13 @@ export default function AtlasWorkspace() {
 
         {/* ================= ASSESSMENT & MASTERY TAB ================= */}
         {tab === "review" && (
-          <div className="space-y-6">
+          <div className="space-y-4 max-w-4xl mx-auto">
+            {loadingQuiz && (
+              <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-emerald-500/40 text-center text-sm font-semibold text-emerald-500 animate-pulse">
+                퀴즈 문항을 불러오는 중입니다...
+              </div>
+            )}
+
             {/* Active Online Quiz / Oral Exam Runner */}
             {quizSession && (
               <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border-2 border-emerald-500/40 space-y-4">
