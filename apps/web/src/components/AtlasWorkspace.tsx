@@ -1242,18 +1242,18 @@ export default function AtlasWorkspace() {
         autoPlaySignal={audioAutoPlaySignal}
       />
 
-      {/* Clean Airy Top App Header (MoneyFlow Light-First Style) */}
-      <header className="sticky top-0 lg:static z-20 border-b border-zinc-200/70 dark:border-zinc-800 bg-[#f5f6fa]/95 dark:bg-zinc-950/95 backdrop-blur-sm">
-        <div className="max-w-[1600px] mx-auto px-4 h-14 flex items-center justify-between gap-2">
+      {/* Clean Airy Top App Header (MoneyFlow Light-First Style + Mobile Safe-Area Inset) */}
+      <header className="sticky top-0 lg:static z-20 atlas-safe-top border-b border-zinc-200/70 dark:border-zinc-800 bg-[#f5f6fa]/95 dark:bg-zinc-950/95 backdrop-blur-sm">
+        <div className="max-w-[1600px] mx-auto px-3 sm:px-4 min-h-[56px] py-2 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => setTab("home")}
-            className="flex items-center gap-2 text-left"
+            className="flex items-center gap-2 text-left shrink-0"
           >
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#7868f8] to-[#5244e0] flex items-center justify-center text-white font-black text-sm shadow-[0_3px_10px_rgba(99,85,232,0.28)]">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#7868f8] to-[#5244e0] flex items-center justify-center text-white font-black text-sm shadow-[0_3px_10px_rgba(99,85,232,0.28)] shrink-0">
               A
             </div>
-            <span className="text-[17px] font-extrabold tracking-tight text-[#191f28] dark:text-white">
+            <span className="text-[16px] sm:text-[17px] font-extrabold tracking-tight text-[#191f28] dark:text-white whitespace-nowrap">
               AI Atlas
             </span>
           </button>
@@ -3638,8 +3638,8 @@ export default function AtlasWorkspace() {
         </div>
       )}
 
-      {/* Mobile Bottom 5-Tab Bar (Clean Fintech Light-First Surface) */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-zinc-200/70 dark:border-zinc-800 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md shadow-[0_-4px_20px_rgba(15,23,42,0.04)] grid grid-cols-5">
+      {/* Mobile Bottom 5-Tab Bar (Clean Fintech Light-First Surface + Safe Area) */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 atlas-safe-bottom border-t border-zinc-200/70 dark:border-zinc-800 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md shadow-[0_-4px_20px_rgba(15,23,42,0.04)] grid grid-cols-5">
         {(
           [
             ["home", "홈", Home],

@@ -98,6 +98,14 @@ html.atlas-text-xl {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Mobile notch / Dynamic Island / gesture bar safe-area utilities */
+.atlas-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.atlas-safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;

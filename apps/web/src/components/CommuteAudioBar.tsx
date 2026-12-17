@@ -334,7 +334,7 @@ export default function CommuteAudioBar({
   return (
     <>
       <audio ref={audioRef} onEnded={() => setPlaying(false)} className="hidden" />
-      <div className="fixed bottom-[57px] inset-x-0 lg:static lg:sticky lg:top-0 z-30 border-t lg:border-t-0 lg:border-b border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3 sm:px-5 py-1.5 shadow-[0_-2px_10px_rgba(15,23,42,0.03)]">
+      <div className="fixed bottom-[calc(57px+env(safe-area-inset-bottom,0px))] inset-x-0 lg:static lg:sticky lg:top-0 z-30 border-t lg:border-t-0 lg:border-b border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3 sm:px-5 py-1.5 shadow-[0_-2px_10px_rgba(15,23,42,0.03)]">
         <div className="max-w-[1600px] mx-auto flex items-center justify-between gap-2">
           {/* Audio Player Controls (sleek 1-row mobile layout) */}
           <div className="flex items-center gap-2 min-w-0 flex-1">
