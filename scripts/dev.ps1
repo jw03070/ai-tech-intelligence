@@ -72,33 +72,30 @@ if (-not (Test-PortListening 3000)) {
     Write-Host "[2/3] Next.js PWA (:3000) already running." -ForegroundColor DarkGray
 }
 
-# 3. Permanent Fixed-URL Mobile Tunnel (if key exists)
-$keyFile = Join-Path $RepoRoot "data\tunnel_ed25519"
-$subFile = Join-Path $RepoRoot "data\tunnel_subdomain.txt"
-if (-not $NoTunnel -and (Test-Path $keyFile) -and (Test-Path $subFile)) {
-    $subdomain = (Get-Content $subFile -Raw).Trim()
-    $existingSsh = Get-CimInstance Win32_Process -Filter "Name = 'ssh.exe'" -ErrorAction SilentlyContinue |
-        Where-Object { $_.CommandLine -like "*$subdomain*" }
-    if (-not $existingSsh) {
-        Write-Host "[3/3] Starting Permanent Mobile Tunnel (https://$subdomain.serveousercontent.com)..." -ForegroundColor Magenta
+# 3. Mobile HTTPS Tunnel (Cloudflare Quick Tunnel preferred)
+$cfUrlFile = Join-Path $RepoRoot "data\cloudflare_tunnel_url.txt"
+if (-not $NoTunnel) {
+    $existingCf = Get-Process -Name "cloudflared" -ErrorAction SilentlyContinue
+    if (-not $existingCf) {
+        Write-Host "[3/3] Starting Cloudflare Quick Tunnel (-> http://127.0.0.1:3000)..." -ForegroundColor Magenta
         $tunnelScript = Join-Path $PSScriptRoot "mobile_tunnel.ps1"
         $tunProc = Start-Process -FilePath "powershell.exe" `
-            -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $tunnelScript `
+            -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $tunnelScript, "-Provider", "cloudflare" `
             -WorkingDirectory $RepoRoot `
             -WindowStyle $winStyle `
             -PassThru
         $procs += $tunProc
     } else {
-        Write-Host "[3/3] Mobile Tunnel (https://$subdomain.serveousercontent.com) already running." -ForegroundColor DarkGray
+        Write-Host "[3/3] Cloudflare Quick Tunnel already running." -ForegroundColor DarkGray
     }
 }
 
 Write-Host "AI Tech Atlas is ready:" -ForegroundColor Yellow
 Write-Host "  Local Web : http://localhost:3000"
 Write-Host "  Local API : http://localhost:8000/docs"
-if (Test-Path $subFile) {
-    $sub = (Get-Content $subFile -Raw).Trim()
-    Write-Host "  Mobile URL: https://$sub.serveousercontent.com"
+if (Test-Path $cfUrlFile) {
+    $liveUrl = (Get-Content $cfUrlFile -Raw).Trim()
+    Write-Host "  Mobile URL: $liveUrl"
 }
 
 if (-not $Hidden -and $procs.Count -gt 0) {
