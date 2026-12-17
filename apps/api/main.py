@@ -39,6 +39,7 @@ from apps.api.services.insight_service import (
     generate_weekly_digest,
 )
 from apps.api.services.study_service import approve_class_b_draft, revert_study_document
+from apps.api.services.tts_engine import DEFAULT_VOICE_ID, list_voice_presets, synthesize_natural_korean_audio
 from apps.api.services.video_recommendations import get_recommended_videos
 from workers.agents.analyst import analyze_radar_item_tier2, import_workspace_queue_bundle
 from workers.collectors.models import CollectedRawItem, extract_arxiv_id, normalize_url
@@ -50,6 +51,14 @@ from workers.seeds.loader import seed_wave1_curriculum
 class RunCodingChallengeRequest(BaseModel):
     code: str = Field(min_length=5, max_length=8000)
     promote_mastery: bool = True
+
+
+class SynthesizeAudioRequest(BaseModel):
+    slug: str = Field(min_length=1, max_length=120)
+    text: str = Field(min_length=2, max_length=12000)
+    voice_id: str = DEFAULT_VOICE_ID
+    speed: float = Field(default=1.0, ge=0.8, le=1.4)
+    force: bool = False
 
 
 @asynccontextmanager
@@ -593,9 +602,48 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
             report["tts_meta"] = audio
         return report
 
+    @app.get("/api/v1/audio/voices")
+    def get_audio_voices() -> dict[str, Any]:
+        return {"default_voice_id": DEFAULT_VOICE_ID, "voices": list_voice_presets()}
+
     @app.post("/api/v1/audio/synthesize")
-    async def synthesize_custom_audio(slug: str = Query(...), text: str = Query(...)) -> dict[str, Any]:
-        return await synthesize_korean_audio(slug, text)
+    async def synthesize_custom_audio(req: SynthesizeAudioRequest) -> dict[str, Any]:
+        return await synthesize_natural_korean_audio(
+            audio_slug=req.slug,
+            spoken_script_ko=req.text,
+            voice_id=req.voice_id,
+            speed=req.speed,
+            force=req.force,
+        )
+
+    @app.post("/api/v1/audio/study/{topic_slug}")
+    async def synthesize_study_audio(
+        topic_slug: str,
+        level: int = 1,
+        voice_id: str = DEFAULT_VOICE_ID,
+        speed: float = 1.0,
+    ) -> dict[str, Any]:
+        with _db() as conn:
+            row = conn.execute(
+                """
+                SELECT sd.title, sd.level, dv.spoken_script_ko
+                FROM study_documents sd
+                JOIN tech_topics tt ON tt.id = sd.topic_id
+                JOIN document_versions dv ON dv.id = sd.current_version_id
+                WHERE tt.slug = ? AND sd.level = ?
+                """,
+                (topic_slug, level),
+            ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Study audio script not found for {topic_slug} Lv.{level}")
+        script = str(row["spoken_script_ko"] or "")
+        result = await synthesize_natural_korean_audio(
+            audio_slug=f"study-{topic_slug}-lv{level}",
+            spoken_script_ko=script,
+            voice_id=voice_id,
+            speed=speed,
+        )
+        return {**result, "title": row["title"], "level": row["level"]}
 
     @app.get("/api/v1/audio/{filename}")
     def serve_audio_file(filename: str):
@@ -603,7 +651,8 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
         file_path = get_settings().audio_cache_dir / safe_name
         if not file_path.is_file():
             raise HTTPException(status_code=404, detail="Audio file not found.")
-        return FileResponse(path=str(file_path), media_type="audio/mpeg", filename=safe_name)
+        media_type = "audio/wav" if safe_name.lower().endswith(".wav") else "audio/mpeg"
+        return FileResponse(path=str(file_path), media_type=media_type, filename=safe_name)
 
     # ------------------------- Commute Pack & Offline Sync -------------------------
     @app.get("/api/v1/commute/pack")

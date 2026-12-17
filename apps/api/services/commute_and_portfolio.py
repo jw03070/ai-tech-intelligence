@@ -9,8 +9,6 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-import edge_tts
-
 from apps.api.config import Settings, get_settings
 from apps.api.db import db_session, utc_now_iso
 from apps.api.services.assessment_service import (
@@ -18,7 +16,8 @@ from apps.api.services.assessment_service import (
     record_study_activity,
     submit_assessment_answers,
 )
-from apps.api.services.insight_service import clean_text_for_speech, generate_daily_briefing
+from apps.api.services.insight_service import generate_daily_briefing
+from apps.api.services.tts_engine import DEFAULT_VOICE_ID, synthesize_natural_korean_audio
 
 
 async def synthesize_korean_audio(
@@ -26,49 +25,18 @@ async def synthesize_korean_audio(
     spoken_script_ko: str,
     force: bool = False,
     settings: Settings | None = None,
+    voice_id: str = DEFAULT_VOICE_ID,
+    speed: float = 1.0,
 ) -> dict[str, Any]:
-    """Generates $0 neural Korean MP3 via edge-tts and caches it under data/audio/ (gitignored)."""
-    cfg = settings or get_settings()
-    safe_slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", audio_slug).strip("_")
-    filename = f"{safe_slug}.mp3"
-    out_path = cfg.audio_cache_dir / filename
-    cfg.audio_cache_dir.mkdir(parents=True, exist_ok=True)
-
-    if out_path.exists() and out_path.stat().st_size > 1000 and not force:
-        return {
-            "status": "cached",
-            "filename": filename,
-            "audio_url": f"/api/v1/audio/{filename}",
-            "size_bytes": out_path.stat().st_size,
-        }
-
-    cleaned_text = clean_text_for_speech(spoken_script_ko)
-    if not cleaned_text:
-        return {"status": "empty_script", "filename": "", "audio_url": "", "size_bytes": 0}
-
-    try:
-        comm = edge_tts.Communicate(
-            text=cleaned_text[:6000],
-            voice=cfg.edge_tts_voice_ko,
-            rate=cfg.edge_tts_rate,
-        )
-        await comm.save(str(out_path))
-        size = out_path.stat().st_size if out_path.exists() else 0
-        return {
-            "status": "generated",
-            "filename": filename,
-            "audio_url": f"/api/v1/audio/{filename}",
-            "size_bytes": size,
-        }
-    except Exception as exc:
-        # Graceful fallback to browser Web Speech Synthesis API when offline
-        return {
-            "status": "fallback_web_speech",
-            "filename": "",
-            "audio_url": "",
-            "size_bytes": 0,
-            "fallback_reason": str(exc)[:180],
-        }
+    """Generates $0 natural Korean studio audio (Supertone Supertonic 3 / 2nd-gen MultilingualNeural)."""
+    return await synthesize_natural_korean_audio(
+        audio_slug=audio_slug,
+        spoken_script_ko=spoken_script_ko,
+        voice_id=voice_id,
+        speed=speed,
+        force=force,
+        settings=settings,
+    )
 
 
 def _hash_offline_choice(question_id: int, normalized_choice: str) -> str:

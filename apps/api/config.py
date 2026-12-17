@@ -50,9 +50,9 @@ class Settings(BaseSettings):
     scheduler_enabled: bool = True
 
     # Commute Audio (ADR-0003)
-    edge_tts_voice_ko: str = "ko-KR-SunHiNeural"
+    edge_tts_voice_ko: str = "ko-KR-HyunsuMultilingualNeural"
     edge_tts_voice_en: str = "en-US-AndrewMultilingualNeural"
-    edge_tts_rate: str = "+5%"
+    edge_tts_rate: str = "+0%"
 
     # External Assistant / MCP Auth Tokens (ADR-0003)
     atlas_read_token: str = "local-dev-read-token"

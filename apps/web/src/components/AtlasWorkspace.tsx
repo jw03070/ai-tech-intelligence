@@ -242,6 +242,7 @@ export default function AtlasWorkspace() {
   const [pendingOutboxCount, setPendingOutboxCount] = useState(0);
   const [audioTracks, setAudioTracks] = useState<AudioTrackItem[]>([]);
   const [activeTrackIdx, setActiveTrackIdx] = useState(0);
+  const [audioAutoPlaySignal, setAudioAutoPlaySignal] = useState(0);
 
   // Assessment & Oral STT State
   const [quizSession, setQuizSession] = useState<QuizSessionState | null>(null);
@@ -810,12 +811,13 @@ export default function AtlasWorkspace() {
     const newTrack: AudioTrackItem = {
       id: `study-${studyPayload.topic.slug}-lv${studyPayload.document.level}`,
       title: `${studyPayload.document.title} (Lv.${studyPayload.document.level})`,
-      subtitle: `${studyPayload.topic.domain_label} · Study 구어 요약`,
+      subtitle: `${studyPayload.topic.domain_label} · Supertone 3 스튜디오 음성`,
       spokenScriptKo: studyPayload.document.spoken_script_ko,
     };
     setAudioTracks((prev) => [newTrack, ...prev.filter((p) => p.id !== newTrack.id)]);
     setActiveTrackIdx(0);
-    showToast("상단 오디오 플레이어에 본 단원 구어 대본이 로드되었습니다. 재생 버튼을 눌러주세요!");
+    setAudioAutoPlaySignal((n) => n + 1);
+    showToast("수퍼톤 3 자연스러운 AI 성우 음성을 준비해 바로 재생합니다!");
   };
 
   return (
@@ -831,6 +833,7 @@ export default function AtlasWorkspace() {
         pendingOutboxCount={pendingOutboxCount}
         syncingPack={syncingPack}
         onSyncCommutePack={handleSyncCommutePack}
+        autoPlaySignal={audioAutoPlaySignal}
       />
 
       {/* Desktop Top Navigation Header */}

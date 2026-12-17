@@ -463,6 +463,9 @@ async def test_mcp_10_tools_and_fastapi_routes(seeded_db: Path) -> None:
     assert study_resp["document"]["gates_passed"] == 1
     assert len(study_resp["recommended_videos"]) >= 2
     assert all("youtube.com/" in v["url"] for v in study_resp["recommended_videos"])
+    voices_resp = client.get("/api/v1/audio/voices").json()
+    assert voices_resp["default_voice_id"] == "supertonic_f1"
+    assert len(voices_resp["voices"]) >= 7
 
 
 def test_phase7_all_24_topics_wave1_and_wave2_complete(seeded_db: Path) -> None:
