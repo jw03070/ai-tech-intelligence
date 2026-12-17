@@ -1156,18 +1156,21 @@ export default function AtlasWorkspace() {
         autoPlaySignal={audioAutoPlaySignal}
       />
 
-      {/* Clean Minimal Sticky Top App Header */}
-      <header className="sticky top-0 lg:static z-20 border-b border-zinc-200 dark:border-zinc-800/80 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md">
+      {/* Clean Solid Sticky Top App Header (Unslop: solid navy, zero unmotivated glassmorphism) */}
+      <header className="sticky top-0 lg:static z-20 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
         <div className="max-w-[1600px] mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => setTab("home")}
             className="flex items-center gap-2 text-left"
           >
-            <div className="w-8 h-8 rounded-xl bg-zinc-900 dark:bg-[#1a2b4a] border border-zinc-700/80 flex items-center justify-center text-emerald-400 font-black text-sm tracking-tight">
+            <div className="w-8 h-8 rounded-lg bg-zinc-900 dark:bg-[#162744] border border-emerald-500/60 flex items-center justify-center text-emerald-400 font-black text-sm tracking-tight">
               A
             </div>
-            <span className="text-base font-bold tracking-tight">AI Atlas</span>
+            <span className="text-base font-bold tracking-tight inline-flex items-center gap-1.5">
+              AI Atlas
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            </span>
           </button>
 
           <nav className="hidden lg:flex items-center gap-1">
@@ -1341,7 +1344,7 @@ export default function AtlasWorkspace() {
               </div>
             ) : (
               <>
-                {/* 2. Clean 2x3 Midnight Navy Grid — All 6 Study Categories (Zero Rainbow Slop) */}
+                {/* 2. Unslop 2x3 Midnight Navy Grid — Sharp Warm Gold Active Accent */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                   {HOME_SECTORS.map((sec) => {
                     const secCodes: readonly string[] = sec.codes;
@@ -1353,28 +1356,36 @@ export default function AtlasWorkspace() {
                         key={sec.id}
                         type="button"
                         onClick={() => setHomeSectorId(sec.id)}
-                        className={`p-3.5 rounded-2xl border text-left flex flex-col justify-between min-h-[96px] transition-all active:scale-[0.98] ${
+                        className={`p-3.5 rounded-xl border text-left flex flex-col justify-between min-h-[96px] transition-colors active:scale-[0.98] ${
                           active
-                            ? "bg-emerald-500/[0.12] dark:bg-[#192b4a] border-emerald-500/70 shadow-sm"
-                            : "bg-white dark:bg-zinc-900/90 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-700"
+                            ? "bg-amber-50/70 dark:bg-[#192b4a] border-emerald-500 border-l-[3px]"
+                            : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-700"
                         }`}
                       >
                         <div className="flex items-center justify-between">
                           <span
                             className={`w-8 h-8 rounded-lg flex items-center justify-center ${
                               active
-                                ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300"
-                                : "bg-zinc-100 dark:bg-zinc-800/90 text-zinc-500 dark:text-zinc-400"
+                                ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                                : "bg-zinc-100 dark:bg-zinc-950/70 text-zinc-500 dark:text-zinc-400"
                             }`}
                           >
                             <SecIcon className="w-4 h-4" />
                           </span>
-                          <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-950/70 text-zinc-500 dark:text-zinc-400">
+                          <span
+                            className={`text-[11px] font-mono font-bold tabular-nums px-2 py-0.5 rounded-md ${
+                              active
+                                ? "bg-emerald-500 text-zinc-950"
+                                : "bg-zinc-100 dark:bg-zinc-950/80 text-zinc-500 dark:text-zinc-400"
+                            }`}
+                          >
                             {count}
                           </span>
                         </div>
                         <div className="mt-2.5">
-                          <div className="text-[14px] font-bold leading-snug tracking-tight">{sec.title}</div>
+                          <div className={`text-[14px] font-bold leading-snug tracking-tight ${active ? "text-zinc-950 dark:text-white" : ""}`}>
+                            {sec.title}
+                          </div>
                           <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
                             {sec.sub}
                           </div>
@@ -1385,14 +1396,16 @@ export default function AtlasWorkspace() {
                 </div>
 
                 {/* 3. Selected Sector Clean 1-Line Wiki Index */}
-                <div className="rounded-2xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-sm">
+                <div className="rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
                   <div className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       {React.createElement(activeHomeSector.icon, { className: "w-4 h-4 text-emerald-500" })}
                       <h2 className="text-sm font-bold tracking-tight">
                         {activeHomeSector.title}
                       </h2>
-                      <span className="text-xs font-mono text-zinc-400">{sectorTopics.length}</span>
+                      <span className="text-xs font-mono tabular-nums text-emerald-600 dark:text-emerald-400 font-semibold">
+                        {sectorTopics.length}
+                      </span>
                     </div>
                     <button
                       type="button"
@@ -1428,7 +1441,7 @@ export default function AtlasWorkspace() {
                         className="w-full px-3.5 py-3 min-h-[52px] flex items-center justify-between gap-2.5 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/50 active:bg-emerald-500/10 transition-colors"
                       >
                         <div className="min-w-0 flex items-center gap-2.5">
-                          <span className="shrink-0 w-8 text-center text-[11px] font-mono font-bold py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-emerald-600 dark:text-emerald-300">
+                          <span className="shrink-0 w-8 text-center text-[11px] font-mono font-bold tabular-nums py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-400">
                             {t.module_code}
                           </span>
                           <span className="text-[14px] font-semibold leading-snug line-clamp-1">
@@ -3208,8 +3221,8 @@ export default function AtlasWorkspace() {
         </div>
       )}
 
-      {/* Mobile Bottom 5-Tab Bar (< 1024px) */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md grid grid-cols-5">
+      {/* Mobile Bottom 5-Tab Bar (Unslop: solid navy + crisp top gold active rail) */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 grid grid-cols-5">
         {(
           [
             ["home", "홈", Home],
@@ -3217,30 +3230,39 @@ export default function AtlasWorkspace() {
             ["radar", "뉴스", Radar],
             ["review", "퀴즈", Award],
           ] as const
-        ).map(([id, label, Icon]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            className={`flex flex-col items-center justify-center py-2.5 text-[11px] font-semibold ${
-              tab === id ? "text-emerald-500" : "text-zinc-500"
-            }`}
-          >
-            <Icon className="w-5 h-5 mb-0.5" />
-            {label}
-          </button>
-        ))}
+        ).map(([id, label, Icon]) => {
+          const active = tab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={`relative flex flex-col items-center justify-center py-2.5 text-[11px] font-semibold transition-colors ${
+                active ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"
+              }`}
+            >
+              {active && <span className="absolute top-0 inset-x-3 h-[2px] rounded-full bg-emerald-500" />}
+              <Icon className="w-5 h-5 mb-0.5" />
+              {label}
+            </button>
+          );
+        })}
         <button
           type="button"
           onClick={() => setMobileMoreOpen(true)}
-          className={`relative flex flex-col items-center justify-center py-2.5 text-[11px] font-semibold ${
-            tab === "insights" || tab === "portfolio" || mobileMoreOpen ? "text-emerald-500" : "text-zinc-500"
+          className={`relative flex flex-col items-center justify-center py-2.5 text-[11px] font-semibold transition-colors ${
+            tab === "insights" || tab === "portfolio" || mobileMoreOpen
+              ? "text-emerald-600 dark:text-emerald-400"
+              : "text-zinc-500 dark:text-zinc-400"
           }`}
         >
+          {(tab === "insights" || tab === "portfolio" || mobileMoreOpen) && (
+            <span className="absolute top-0 inset-x-3 h-[2px] rounded-full bg-emerald-500" />
+          )}
           <Menu className="w-5 h-5 mb-0.5" />
           더보기
           {pendingDrafts.length > 0 && (
-            <span className="absolute top-1.5 right-3 w-2 h-2 rounded-full bg-amber-500" />
+            <span className="absolute top-1.5 right-3 w-2 h-2 rounded-full bg-emerald-500" />
           )}
         </button>
       </nav>

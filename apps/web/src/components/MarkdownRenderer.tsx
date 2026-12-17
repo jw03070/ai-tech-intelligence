@@ -60,12 +60,12 @@ function MermaidBlock({ chart }: { chart: string }) {
           fontFamily: "Pretendard Variable, Inter, sans-serif",
           themeVariables: {
             fontSize: isMobile ? "16px" : "14px",
-            primaryColor: isDark ? "#172642" : "#eff6ff",
-            primaryTextColor: isDark ? "#e2e8f0" : "#0f172a",
-            primaryBorderColor: isDark ? "#5a9cf8" : "#2563eb",
-            lineColor: isDark ? "#7bb3fc" : "#3b82f6",
-            secondaryColor: isDark ? "#132038" : "#f1f5f9",
-            tertiaryColor: isDark ? "#0c1526" : "#f8fafc",
+            primaryColor: isDark ? "#162642" : "#fffbeb",
+            primaryTextColor: isDark ? "#f8fafc" : "#0f172a",
+            primaryBorderColor: isDark ? "#f5a524" : "#d97706",
+            lineColor: isDark ? "#fbbf24" : "#d97706",
+            secondaryColor: isDark ? "#13223b" : "#f1f5f9",
+            tertiaryColor: isDark ? "#0c1628" : "#f8fafc",
           },
           flowchart: {
             useMaxWidth: true,
