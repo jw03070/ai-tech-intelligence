@@ -6,11 +6,47 @@
 
 ---
 
+## 현재 구현 완료 현황 (v0.2 · Production Local-First PWA)
+
+- **6대 도메인 고밀도 Study 백과사전 (총 36토픽 · 108문서 · 182문항 · 45 선수지식 DAG)**:
+  - `LLM Basic` (6) · `Foundations for LLMs` (4) · `LLM Core` (9) · `LLM Applications` (10) · `AI Systems` (3) · `AI Hardware` (4)
+  - 전 `Lv.3+` 문서 **5대 내실화 하드 게이트(G1 정량 병목 · G2 수식/Shape · G3 From-scratch 코드+프로덕션 매핑 · G4 대안 비교/When NOT to Use · G5 원전 근거/음성 스크립트)** 100% 통과 (`108/108`) + oEmbed 검증 유튜브 학습 영상 포함
+- **2-Tier \$0 연구 동향 레이더 + Top-tier 학회 채택 논문 자동 수집**:
+  - Tier 1 (LLM 호출 0회): arXiv, Hugging Face Daily, GitHub Releases, Frontier Lab RSS, HN/Reddit, **NeurIPS/ICML/ICLR/CVPR 공식 Accepted Lists + OpenAlex ACL/EMNLP/AAAI**, 프론티어 모델 기술 보고서 트래커, OpenAlex/ORCID 관심 연구자 추적
+  - Tier 2 (추가 비용 \$0): 예산 보호 가드(`시간당 3건 · 5시간 5건 · 일일 11건`) 하에 4단계 `LLMProvider`(`CodexCLI` · `GeminiCLI` · `GeminiFreeAPI` · `WorkspaceQueue`)로 자동 구조화 심층 분석
+- **모바일 핀테크 라이트 퍼스트 PWA & 출퇴근 음성 학습**:
+  - 모바일 최적화 5탭 네비게이션, 1문항씩 집중 퀴즈 스텝퍼, AST 보안 격리 Python 코딩 과제 샌드박스, `Saved for Desk` 복습함, 자연스러운 한국어 신경망 TTS(`edge-tts` / Supertone), 오프라인 출퇴근 팩, PC OFF용 **정적 클라우드 미러 생성기**(`scripts/export_static_mirror.py`)
+- **3단계 승인 거버넌스 & 공개 보안 경계 (ADR-0004 / ADR-0005)**:
+  - `Class B` Diff 승인, `Class C` 직접 검증 노트 공개 및 공식 Notion API 단방향 발행, Pre-commit 훅 기반 개인 데이터(`data/`, `.env`, `knowledge/drafts/`) 100% 물리 격리
+
+---
+
+## 빠른 시작 (Windows 로컬 원클릭 실행)
+
+```powershell
+# 1. Python / Frontend 의존성 설치
+uv sync --all-extras
+pnpm --dir apps/web install
+
+# 2. 환경 설정 (.env는 Git 추적 제외)
+Copy-Item .env.example .env
+
+# 3. 백엔드(:8000) + 프론트엔드(:3000) 통합 기동
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
+
+# 4. 자동화 테스트 & 린트 검증
+uv run ruff check apps workers scripts tests
+uv run pytest -q
+pnpm --dir apps/web typecheck
+```
+
+---
+
 ## 핵심 설계 특징
 
-1. **LLM-Centric 고밀도 Study 커리큘럼**: `Foundations for LLMs`, `LLM Core (7모듈)`, `LLM Applications (6모듈)`, `AI Systems`, `AI Hardware` 5대 영역을 선수 지식 그래프와 5대 내실화 하드 게이트(정량 병목·수식/Shape·From-scratch 코드+프로덕션 매핑·안티패턴·원전 근거)로 관리합니다.
-2. **추가 운영 비용 \$0 (`2-Tier Pipeline`)**: 수집·정규화·중복 제거·1차 스코어링(Tier 1)은 LLM 호출 없이 순수 Python 규칙으로 처리하고, 상위 선별 항목만 일일 예산 제한 하에 4단계 교체형 `LLMProvider`(`GeminiCLI` → `CodexCLI` → `GeminiFreeAPI` → `WorkspaceQueue`)로 분석합니다.
-3. **간헐적 로컬 PC 가동 & 오프라인 출퇴근 PWA**: 상시 서버 없이 개인 Windows PC를 켜면 `Windowed Catch-up Scheduler`가 누락 구간을 자동 증분 수집하고, 스마트폰 `PWA Offline Commute Pack`에 브리핑 오디오(`edge-tts`)·교재·복습 퀴즈를 캐싱하여 PC가 꺼진 출퇴근길에도 완벽히 동작합니다.
+1. **LLM-Centric 고밀도 Study 커리큘럼**: `LLM Basic`, `Foundations for LLMs`, `LLM Core`, `LLM Applications`, `AI Systems`, `AI Hardware` 6대 영역을 선수 지식 그래프(45개 엣지)와 5대 내실화 하드 게이트로 관리합니다.
+2. **추가 운영 비용 \$0 (`2-Tier Pipeline`)**: 수집·정규화·중복 제거·1차 스코어링(Tier 1)은 LLM 호출 없이 순수 Python 규칙으로 처리하고, 상위 선별 항목만 일일 예산 제한 하에 4단계 교체형 `LLMProvider`(`CodexCLI` / `GeminiCLI` → `GeminiFreeAPI` → `WorkspaceQueue`)로 분석합니다.
+3. **간헐적 로컬 PC 가동 & 오프라인 출퇴근 PWA**: 상시 서버 없이 개인 Windows PC를 켜면 `Windowed Catch-up Scheduler`가 누락 구간을 자동 증분 수집하고, 스마트폰 `PWA Offline Commute Pack`에 브리핑 오디오·교재·복습 퀴즈를 캐싱하여 PC가 꺼진 출퇴근길에도 완벽히 동작합니다.
 4. **엄격한 근거 분리 & 3단계 승인 거버넌스**: 원문 확인 사실(`Verified Fact`), 저자 주장(`Author Claim`), 커뮤니티 재현(`Community Report`), AI 가설(`AI Interpretation`)을 분리 표기하고, 본문 갱신(`Class B` Diff 승인)과 외부 포트폴리오 공개(`Class C` 직접 검증 전용)를 통제합니다.
 5. **Public 포트폴리오 & 개인 데이터 물리 격리**: 아키텍처·코드·ADR·검증 완료 기술 노트(`knowledge/public/`)는 Public 저장소로 공개하고, 개인 학습 DB(`data/`)와 미검토 초안(`knowledge/drafts/`)은 로컬 비공개로 격리합니다.
 
@@ -54,13 +90,13 @@ ai-tech-intelligence/
 
 ---
 
-## 개발 로드맵 요약
+## 개발 로드맵 완료 내역
 
-- **Phase 0**: 로컬 개발 런타임 구성, 저장소·가드레일 초기화, 구독 CLI 비대화형 출력 및 Tier 1 수집 API PoC *(현재 단계)*
-- **Phase 1**: Radar MVP (SQLite + FTS5, `Windowed Catch-up Scheduler`, Tier 1 수집·중복 제거·규칙 선별, 피드 UI)
-- **Phase 2**: Study MVP (5대 도메인 택소노미·선수 지식 그래프, Wave 1 정예 시드 및 5대 내실화 게이트, 수식·코드 뷰어)
-- **Phase 3**: Assessment & My Learning (루브릭 평가, 이의 정정, 7단계 숙련도 상태 머신, `1/3/7/14/30일` 간격 반복)
-- **Phase 4**: Living Knowledge & Insight (`Class A/B` 문서 갱신 Diff 워크플로, 4종 근거 분리 일간·주간 리포트)
-- **Phase 5**: Dual-Mode AI Tutor (`edge-tts` 오디오, 모바일 `PWA Offline Commute Pack` 오프라인 동기화, 원탭 패킷, FastMCP)
-- **Phase 6**: Portfolio 발행 (`Class C` 공개 승격 자동 검사, Notion 호환 번들 및 공식 API 단방향 발행)
-- **Phase 7**: Wave 2 전체 시드 확장, Tier 2 학회(OpenReview/ACL/DBLP) 연동, 격리 코딩 과제 러너 고도화
+- **Phase 0**: 로컬 개발 런타임 구성, 저장소·ADR-0005 가드레일 초기화, 구독 CLI 비대화형 출력 및 Tier 1 수집 PoC ✅
+- **Phase 1**: Radar MVP (SQLite + FTS5, `Windowed Catch-up Scheduler`, Tier 1 수집·중복 제거·규칙 선별, Top-tier 학회 채택 리스트 연동) ✅
+- **Phase 2**: Study MVP (6대 도메인 택소노미·45개 선수 지식 그래프, 36토픽 108문서 전량 5대 내실화 하드 게이트 통과, 수식·코드·유튜브 뷰어) ✅
+- **Phase 3**: Assessment & My Learning (루브릭 평가, 이의 정정, 7단계 숙련도 상태 머신, `1/3/7/14/30일` 간격 반복, 모바일 1문항 퀴즈 스텝퍼) ✅
+- **Phase 4**: Living Knowledge & Insight (`Class A/B` 문서 갱신 Diff 워크플로, 프론티어 모델 기술 보고서 트래커, OpenAlex/ORCID 관심 연구자 추적) ✅
+- **Phase 5**: Dual-Mode AI Tutor (한국어 신경망 TTS, 모바일 `PWA Offline Commute Pack` 오프라인 동기화, `Saved for Desk` 큐, FastMCP) ✅
+- **Phase 6**: Portfolio 발행 (`Class C` 공개 승격 자동 검사, 공식 Notion API 단방향 발행, PC OFF용 정적 클라우드 미러 생성기) ✅
+- **Phase 7**: Wave 2 전체 시드 확장 (`Foundations`/`AI Hardware` 확장 완료), AST 격리 코딩 과제 샌드박스 러너, Windows 자동 기동 통합 ✅
