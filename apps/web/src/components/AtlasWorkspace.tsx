@@ -1118,8 +1118,16 @@ export default function AtlasWorkspace() {
         g.shortKo.toLowerCase().includes(q) ||
         g.aliases.some((a) => a.toLowerCase().includes(q)),
     ).slice(0, 5);
-    return { matchedTopics, matchedGlossary };
-  }, [homeQuickSearch, topics]);
+    const matchedRadar = radarItems
+      .filter(
+        (r) =>
+          r.title.toLowerCase().includes(q) ||
+          r.summary_ko.toLowerCase().includes(q) ||
+          (r.venue || "").toLowerCase().includes(q),
+      )
+      .slice(0, 5);
+    return { matchedTopics, matchedGlossary, matchedRadar };
+  }, [homeQuickSearch, topics, radarItems]);
 
   const oneTapPrompt =
     commutePack?.briefing.one_tap_voice_prompt ||
@@ -1264,18 +1272,18 @@ export default function AtlasWorkspace() {
 
       {/* Main Content Container */}
       <main className="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-4 py-4">
-        {/* ================= HOME WIKI HUB (Minimal Icon-Tile + 1-Line List UI) ================= */}
+        {/* ================= HOME MULTI-PILLAR ATLAS HUB ================= */}
         {tab === "home" && (
           <div className="max-w-3xl mx-auto space-y-4">
-            {/* 1. Instant Wiki Search Bar */}
+            {/* 1. Unified Global Search (Topics + Radar Papers + Glossary) */}
             <div className="relative">
               <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={homeQuickSearch}
                 onChange={(e) => setHomeQuickSearch(e.target.value)}
-                placeholder="토픽 · AI 용어 검색 (예: 역전파, BPE, RAG, LoRA...)"
-                className="w-full h-12 pl-10 pr-10 rounded-2xl text-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 focus:outline-none focus:border-emerald-500 shadow-sm"
+                placeholder="토픽 · 학회 논문 · AI 용어 통합 검색 (예: ICLR, HBM, RAG, 역전파...)"
+                className="w-full h-12 pl-10 pr-10 rounded-xl text-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 focus:outline-none focus:border-emerald-500"
               />
               {homeQuickSearch && (
                 <button
@@ -1292,12 +1300,12 @@ export default function AtlasWorkspace() {
             {/* Instant Search Results (shown only while searching) */}
             {homeSearchResults ? (
               <div className="space-y-3">
-                <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                <div className="rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
                   <div className="px-3.5 py-2 text-xs font-bold text-zinc-500 border-b border-zinc-100 dark:border-zinc-800">
                     학습 토픽 ({homeSearchResults.matchedTopics.length})
                   </div>
                   {homeSearchResults.matchedTopics.length === 0 ? (
-                    <div className="px-4 py-4 text-xs text-zinc-500">일치하는 토픽이 없습니다.</div>
+                    <div className="px-4 py-3 text-xs text-zinc-500">일치하는 토픽이 없습니다.</div>
                   ) : (
                     <div className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
                       {homeSearchResults.matchedTopics.map((t) => (
@@ -1314,7 +1322,7 @@ export default function AtlasWorkspace() {
                           className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
                         >
                           <div className="min-w-0 flex items-center gap-2">
-                            <span className="shrink-0 text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+                            <span className="shrink-0 text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                               {t.module_code}
                             </span>
                             <span className="text-sm font-semibold truncate">{t.name_ko}</span>
@@ -1326,8 +1334,37 @@ export default function AtlasWorkspace() {
                   )}
                 </div>
 
+                {homeSearchResults.matchedRadar.length > 0 && (
+                  <div className="rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                    <div className="px-3.5 py-2 text-xs font-bold text-zinc-500 border-b border-zinc-100 dark:border-zinc-800">
+                      논문 · 학회 동향 ({homeSearchResults.matchedRadar.length})
+                    </div>
+                    <div className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
+                      {homeSearchResults.matchedRadar.map((r) => (
+                        <a
+                          key={r.id}
+                          href={r.primary_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+                        >
+                          <div className="min-w-0">
+                            {r.venue && r.venue.toLowerCase() !== "arxiv" && (
+                              <span className="text-[10px] font-mono font-semibold text-emerald-600 dark:text-emerald-400 mr-1.5">
+                                [{r.venue}]
+                              </span>
+                            )}
+                            <span className="text-xs font-semibold line-clamp-1">{r.title}</span>
+                          </div>
+                          <ExternalLink className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {homeSearchResults.matchedGlossary.length > 0 && (
-                  <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                  <div className="rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
                     <div className="px-3.5 py-2 text-xs font-bold text-zinc-500 border-b border-zinc-100 dark:border-zinc-800">
                       쉬운 용어 ({homeSearchResults.matchedGlossary.length})
                     </div>
@@ -1344,87 +1381,200 @@ export default function AtlasWorkspace() {
               </div>
             ) : (
               <>
-                {/* 2. Unslop 2x3 Midnight Navy Grid — Sharp Warm Gold Active Accent */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {HOME_SECTORS.map((sec) => {
-                    const secCodes: readonly string[] = sec.codes;
-                    const count = topics.filter((t) => secCodes.includes(t.domain_code)).length;
-                    const active = homeSectorId === sec.id;
-                    const SecIcon = sec.icon;
-                    return (
-                      <button
-                        key={sec.id}
-                        type="button"
-                        onClick={() => setHomeSectorId(sec.id)}
-                        className={`p-3.5 rounded-xl border text-left flex flex-col justify-between min-h-[96px] transition-colors active:scale-[0.98] ${
-                          active
-                            ? "bg-amber-50/70 dark:bg-[#192b4a] border-emerald-500 border-l-[3px]"
-                            : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-700"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span
-                            className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-                              active
-                                ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
-                                : "bg-zinc-100 dark:bg-zinc-950/70 text-zinc-500 dark:text-zinc-400"
+                {/* 2. Platform 4-Pillar Quick Hub (Radar, Quiz/Mastery, Frontier/Insights, Portfolio) */}
+                {(() => {
+                  const acceptedCount = radarItems.filter(
+                    (it) => it.publication_status === "accepted" || it.publication_status === "published",
+                  ).length;
+                  const dueCount = dashboard?.due_reviews?.length ?? 0;
+                  const pillars = [
+                    {
+                      id: "radar" as TabId,
+                      title: "AI 뉴스 · 학회",
+                      sub: acceptedCount > 0 ? `학회 채택 ${acceptedCount}편` : "arXiv · 오픈소스",
+                      stat: `${dashboard?.counts.radar_items ?? radarItems.length}`,
+                      highlight: true,
+                      icon: Radar,
+                      onClick: () => {
+                        setRadarTypeFilter("");
+                        setTab("radar");
+                      },
+                    },
+                    {
+                      id: "review" as TabId,
+                      title: "퀴즈 · 숙련도",
+                      sub: dueCount > 0 ? `복습 대기 ${dueCount}건` : `데스크 보관 ${deskQueue.length}건`,
+                      stat: `${dashboard?.counts.questions ?? 182}`,
+                      highlight: dueCount > 0,
+                      icon: Award,
+                      onClick: () => setTab("review"),
+                    },
+                    {
+                      id: "insights" as TabId,
+                      title: "프론티어 · 리포트",
+                      sub: pendingDrafts.length > 0 ? `Diff 승인 ${pendingDrafts.length}건` : "모델 비교 · 주간 정리",
+                      stat: `${frontierModels.length || 5}모델`,
+                      highlight: pendingDrafts.length > 0,
+                      icon: FileDiff,
+                      onClick: () => setTab("insights"),
+                    },
+                    {
+                      id: "portfolio" as TabId,
+                      title: "노트 발행 · 미러",
+                      sub: "GitHub · Notion · 정적앱",
+                      stat: "Class C",
+                      highlight: false,
+                      icon: ShieldCheck,
+                      onClick: () => setTab("portfolio"),
+                    },
+                  ];
+                  return (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      {pillars.map((p) => {
+                        const PIcon = p.icon;
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={p.onClick}
+                            className={`p-3.5 rounded-xl border text-left flex flex-col justify-between min-h-[92px] transition-colors active:scale-[0.98] ${
+                              p.highlight
+                                ? "bg-amber-50/50 dark:bg-[#172846] border-emerald-500/60"
+                                : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-700"
                             }`}
                           >
-                            <SecIcon className="w-4 h-4" />
-                          </span>
-                          <span
-                            className={`text-[11px] font-mono font-bold tabular-nums px-2 py-0.5 rounded-md ${
-                              active
-                                ? "bg-emerald-500 text-zinc-950"
-                                : "bg-zinc-100 dark:bg-zinc-950/80 text-zinc-500 dark:text-zinc-400"
-                            }`}
-                          >
-                            {count}
-                          </span>
-                        </div>
-                        <div className="mt-2.5">
-                          <div className={`text-[14px] font-bold leading-snug tracking-tight ${active ? "text-zinc-950 dark:text-white" : ""}`}>
-                            {sec.title}
-                          </div>
-                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
-                            {sec.sub}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                            <div className="flex items-center justify-between gap-1">
+                              <span
+                                className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+                                  p.highlight
+                                    ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                                    : "bg-zinc-100 dark:bg-zinc-950/70 text-zinc-500 dark:text-zinc-400"
+                                }`}
+                              >
+                                <PIcon className="w-4 h-4" />
+                              </span>
+                              <span
+                                className={`text-[11px] font-mono font-bold tabular-nums px-1.5 py-0.5 rounded-md ${
+                                  p.highlight
+                                    ? "bg-emerald-500 text-zinc-950"
+                                    : "bg-zinc-100 dark:bg-zinc-950/80 text-zinc-500 dark:text-zinc-400"
+                                }`}
+                              >
+                                {p.stat}
+                              </span>
+                            </div>
+                            <div className="mt-2">
+                              <div className="text-[13.5px] font-bold tracking-tight leading-snug">{p.title}</div>
+                              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">{p.sub}</div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
 
-                {/* 3. Selected Sector Clean 1-Line Wiki Index */}
+                {/* 3. Live Top-Tier Conference & AI Radar Highlights (3 concise rows) */}
+                {radarItems.length > 0 && (
+                  <div className="rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                    <div className="px-4 py-2.5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Radar className="w-4 h-4 text-emerald-500" />
+                        <h2 className="text-sm font-bold tracking-tight">최신 연구 · 학회 채택</h2>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRadarTypeFilter("conference_accepted");
+                            setTab("radar");
+                          }}
+                          className="text-xs font-bold text-emerald-600 dark:text-emerald-400"
+                        >
+                          학회 채택만 →
+                        </button>
+                      </div>
+                    </div>
+                    <div className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
+                      {radarItems.slice(0, 3).map((item) => (
+                        <a
+                          key={item.id}
+                          href={item.primary_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3.5 py-3 flex items-center justify-between gap-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 text-[10px] font-mono mb-0.5">
+                              {item.venue && item.venue.toLowerCase() !== "arxiv" ? (
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-bold">
+                                  {item.venue}
+                                </span>
+                              ) : (
+                                <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
+                                  {item.item_type}
+                                </span>
+                              )}
+                              <span className="text-zinc-400 tabular-nums">{item.published_at.slice(0, 10)}</span>
+                            </div>
+                            <div className="text-[13.5px] font-semibold leading-snug line-clamp-1">{item.title}</div>
+                          </div>
+                          <span className="shrink-0 text-[11px] font-mono font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                            {item.importance_score}
+                          </span>
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 4. Compact Study Quick Jump (6 Horizontal Category Pills + Preview Rows) */}
                 <div className="rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
-                  <div className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
+                  <div className="px-4 py-2.5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      {React.createElement(activeHomeSector.icon, { className: "w-4 h-4 text-emerald-500" })}
-                      <h2 className="text-sm font-bold tracking-tight">
-                        {activeHomeSector.title}
-                      </h2>
-                      <span className="text-xs font-mono tabular-nums text-emerald-600 dark:text-emerald-400 font-semibold">
-                        {sectorTopics.length}
-                      </span>
+                      <BookOpen className="w-4 h-4 text-emerald-500" />
+                      <h2 className="text-sm font-bold tracking-tight">Study 커리큘럼</h2>
+                      <span className="text-xs font-mono tabular-nums text-zinc-400">{topics.length}</span>
                     </div>
                     <button
                       type="button"
-                      onClick={() => {
-                        if (sectorTopics[0]) {
-                          setSelectedTopicSlug(sectorTopics[0].slug);
-                          setSelectedLevel(1);
-                          loadStudy(sectorTopics[0].slug, 1);
-                        }
-                        setTab("study");
-                      }}
+                      onClick={() => setTab("study")}
                       className="text-xs font-bold text-emerald-600 dark:text-emerald-400"
                     >
-                      바로 학습 →
+                      전체 학습실 →
                     </button>
                   </div>
 
+                  {/* Horizontal Scrollable 6-Category Pills */}
+                  <div className="px-3 py-2.5 border-b border-zinc-100 dark:border-zinc-800 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                    {HOME_SECTORS.map((sec) => {
+                      const secCodes: readonly string[] = sec.codes;
+                      const count = topics.filter((t) => secCodes.includes(t.domain_code)).length;
+                      const active = homeSectorId === sec.id;
+                      const SecIcon = sec.icon;
+                      return (
+                        <button
+                          key={sec.id}
+                          type="button"
+                          onClick={() => setHomeSectorId(sec.id)}
+                          className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                            active
+                              ? "bg-emerald-500 text-zinc-950 font-bold"
+                              : "bg-zinc-100 dark:bg-zinc-950/70 text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800"
+                          }`}
+                        >
+                          <SecIcon className="w-3.5 h-3.5" />
+                          <span>{sec.title}</span>
+                          <span className={`font-mono text-[10px] tabular-nums ${active ? "opacity-80" : "text-zinc-400"}`}>
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
                   <div className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
-                    {sectorTopics.map((t) => (
+                    {sectorTopics.slice(0, 5).map((t) => (
                       <button
                         key={t.slug}
                         type="button"
@@ -1438,13 +1588,13 @@ export default function AtlasWorkspace() {
                           setTab("study");
                           window.scrollTo({ top: 0, behavior: "smooth" });
                         }}
-                        className="w-full px-3.5 py-3 min-h-[52px] flex items-center justify-between gap-2.5 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/50 active:bg-emerald-500/10 transition-colors"
+                        className="w-full px-3.5 py-2.5 min-h-[48px] flex items-center justify-between gap-2.5 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors"
                       >
                         <div className="min-w-0 flex items-center gap-2.5">
                           <span className="shrink-0 w-8 text-center text-[11px] font-mono font-bold tabular-nums py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-400">
                             {t.module_code}
                           </span>
-                          <span className="text-[14px] font-semibold leading-snug line-clamp-1">
+                          <span className="text-[13.5px] font-semibold leading-snug line-clamp-1">
                             {t.name_ko}
                           </span>
                         </div>
@@ -1462,25 +1612,39 @@ export default function AtlasWorkspace() {
                         </div>
                       </button>
                     ))}
+                    {sectorTopics.length > 5 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedTopicSlug(sectorTopics[0].slug);
+                          setSelectedLevel(1);
+                          loadStudy(sectorTopics[0].slug, 1);
+                          setTab("study");
+                        }}
+                        className="w-full px-4 py-2.5 text-xs font-semibold text-zinc-500 hover:text-emerald-500 text-center"
+                      >
+                        {activeHomeSector.title} 나머지 {sectorTopics.length - 5}개 더 보기 →
+                      </button>
+                    )}
                   </div>
                 </div>
 
-                {/* 4. Compact 1-Line Due Review Banner (only if due items exist) */}
+                {/* 5. Action Rail: Due Review or Saved for Desk */}
                 {dashboard?.due_reviews && dashboard.due_reviews.length > 0 && (
                   <button
                     type="button"
                     onClick={() => handleStartQuiz(dashboard.due_reviews[0].topic_slug, 2)}
-                    className="w-full px-4 py-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between text-left"
+                    className="w-full px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/40 flex items-center justify-between text-left"
                   >
-                    <span className="text-xs font-semibold text-amber-600 dark:text-amber-300">
+                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
                       오늘 복습 {dashboard.due_reviews.length}건 · {dashboard.due_reviews[0].topic_name_ko}
                     </span>
-                    <ChevronRight className="w-4 h-4 text-amber-400 shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-emerald-500 shrink-0" />
                   </button>
                 )}
 
-                {/* 5. Compact Collapsible Daily Briefing (1-Line when collapsed) */}
-                <div className="rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                {/* 6. Compact Collapsible Daily Briefing (1-Line when collapsed) */}
+                <div className="rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
                   <button
                     type="button"
                     onClick={() => setMobileBriefingExpanded((v) => !v)}
@@ -1518,7 +1682,7 @@ export default function AtlasWorkspace() {
                   )}
                 </div>
 
-                {/* 6. Compact Collapsible 30-Topic Map (1-Line when collapsed) */}
+                {/* 7. Compact Collapsible 36-Topic Map (1-Line when collapsed) */}
                 {topicGraph && (
                   <div className="rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
                     <button
