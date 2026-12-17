@@ -215,3 +215,76 @@ def test_c1_c3_36_topics_quality_gates_and_static_cloud_mirror(seeded_app: tuple
     r_api = client.post("/api/v1/portfolio/build-static-mirror")
     assert r_api.status_code == 200
     assert r_api.json()["topics_count"] == 36
+
+
+def test_b1_provider_status_and_tier2_drainer(seeded_app: tuple[Path, TestClient]) -> None:
+    import asyncio
+
+    from apps.api.config import Settings
+    from workers.agents.analyst import drain_queued_radar_tier2
+    from workers.agents.providers import LLMRouter, MockLLMProvider, get_active_provider_status
+
+    db_file, client = seeded_app
+
+    # 1. Health & Dashboard expose non-secret boolean provider status
+    r_health = client.get("/api/v1/health")
+    assert r_health.status_code == 200
+    p_status = r_health.json()["provider_status"]
+    assert "gemini_free_api_configured" in p_status
+    assert "primary_active_provider" in p_status
+    assert p_status["hard_cost_cap_usd"] == 0.0
+
+    # 2. When no live provider is configured, drainer skips cleanly with zero queue spam
+    empty_cfg = Settings(
+        _env_file=None,
+        gemini_cli_bin="nonexistent-gemini-cli-xyz",
+        codex_cli_bin="nonexistent-codex-cli-xyz",
+        gemini_free_api_key="",
+    )
+    assert get_active_provider_status(empty_cfg)["has_live_provider"] is False
+    skip_res = asyncio.run(drain_queued_radar_tier2(max_items=2, db_path=db_file, settings=empty_cfg))
+    assert skip_res["skipped"] is True
+    assert skip_res["reason"] == "no_live_provider_configured"
+
+    # 3. With an active provider, drainer analyzes queued high-importance radar item into SQLite
+    with db_session(db_file) as conn:
+        conn.execute(
+            """
+            INSERT INTO radar_items (
+                canonical_key, item_type, title, primary_url, authors_or_org,
+                published_at, updated_at, collected_at, publication_status, verification_badge,
+                rule_score, importance_score, reliability_score, summary_ko, analysis_state
+            ) VALUES (
+                'arxiv:2601.99999', 'paper', 'Test Quantized MLA Serving', 'https://arxiv.org/abs/2601.99999', 'Test Lab',
+                '2026-12-17T00:00:00+00:00', '2026-12-17T00:00:00+00:00', '2026-12-17T00:00:00+00:00',
+                'preprint', 'author_claim', 88.0, 88.0, 75.0, '초기 요약', 'queued'
+            )
+            """
+        )
+
+    mock_provider = MockLLMProvider(
+        canned_responses={
+            "analyze_radar": {
+                "summary_ko": "FP8 양자화 기반 MLA 서빙을 통해 KV 캐시 메모리 대역폭을 크게 절감한 연구입니다.",
+                "problem_solved": "장문맥 디코딩 시 HBM 대역폭 포화 병목을 완화합니다.",
+                "core_mechanism": "잠재 KV 투영 행렬을 FP8 블록 단위로 양자화하여 캐시 크기를 압축합니다.",
+                "experiment_conditions": "H100 8-GPU 환경, 64K 컨텍스트 길이 기준 벤치마크.",
+                "limitations": "저자 프리프린트 기준이며 독립 재현이 필요합니다.",
+                "evidence_label": "author_claim",
+                "source_locator": "Abstract & Section 3",
+                "matched_topic_slugs": ["attention-gqa-mla-rope"],
+            }
+        }
+    )
+    router = LLMRouter(providers=[mock_provider], settings=empty_cfg, db_path=db_file)
+    drain_res = asyncio.run(drain_queued_radar_tier2(max_items=1, router=router, db_path=db_file, settings=empty_cfg))
+    assert drain_res["skipped"] is False
+    assert drain_res["analyzed"] == 1
+    assert drain_res["items"][0]["status"] == "succeeded"
+
+    with db_session(db_file) as conn:
+        row = conn.execute(
+            "SELECT analysis_state, summary_ko FROM radar_items WHERE canonical_key = 'arxiv:2601.99999'"
+        ).fetchone()
+        assert row["analysis_state"] == "analyzed"
+        assert "FP8" in row["summary_ko"]

@@ -440,6 +440,27 @@ class MockLLMProvider:
             raise SchemaValidationError(f"Mock response failed Pydantic validation: {exc}") from exc
 
 
+def get_active_provider_status(settings: Settings | None = None) -> dict[str, Any]:
+    """Return non-secret boolean readiness status for each $0 LLMProvider (ADR-0002, ADR-0005)."""
+    cfg = settings or get_settings()
+    ready = {
+        "gemini_cli": bool(shutil.which(cfg.gemini_cli_bin)),
+        "codex_cli": bool(shutil.which(cfg.codex_cli_bin)),
+        "gemini_free_api": bool(cfg.gemini_free_api_key.strip()),
+    }
+    chain = [p.strip() for p in cfg.llm_provider_chain.split(",") if p.strip()]
+    primary = next((p for p in chain if ready.get(p, False)), "workspace_queue")
+    return {
+        "gemini_cli_installed": ready["gemini_cli"],
+        "codex_cli_installed": ready["codex_cli"],
+        "gemini_free_api_configured": ready["gemini_free_api"],
+        "has_live_provider": any(ready.values()),
+        "primary_active_provider": primary,
+        "provider_chain": chain,
+        "hard_cost_cap_usd": cfg.hard_cost_cap_usd,
+    }
+
+
 class LLMRouter:
     """Executes structured LLM tasks through the $0 provider chain with quota protection & DB job tracking."""
 

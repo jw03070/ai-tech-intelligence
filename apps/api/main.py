@@ -55,7 +55,8 @@ from apps.api.services.study_service import approve_class_b_draft, revert_study_
 from apps.api.services.tts_engine import DEFAULT_VOICE_ID, list_voice_presets, synthesize_natural_korean_audio
 from apps.api.services.video_recommendations import get_recommended_videos
 from scripts.export_static_mirror import build_static_mirror_snapshot
-from workers.agents.analyst import analyze_radar_item_tier2, import_workspace_queue_bundle
+from workers.agents.analyst import analyze_radar_item_tier2, drain_queued_radar_tier2, import_workspace_queue_bundle
+from workers.agents.providers import get_active_provider_status
 from workers.collectors.models import CollectedRawItem, extract_arxiv_id, normalize_url
 from workers.collectors.tier2 import enrich_papers_via_openalex_and_s2, run_tier2_collection_and_enrichment
 from workers.pipeline.ranker_and_ingestor import ingest_collected_items, run_windowed_catchup_collection
@@ -200,6 +201,7 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
             "app_name": cfg.app_name,
             "version": "0.2.0",
             "hard_cost_cap_usd": cfg.hard_cost_cap_usd,
+            "provider_status": get_active_provider_status(cfg),
             "timestamp": utc_now_iso(),
         }
 
@@ -276,6 +278,7 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
                 "used_24h": used_24h,
                 "limit_24h": cfg.max_auto_jobs_per_day,
                 "workspace_queue_pending": queued_ws,
+                "provider_status": get_active_provider_status(cfg),
             },
             "latest_briefing": {
                 "id": briefing["id"],
@@ -1108,6 +1111,10 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
             "queue_bundle_path": outcome.queue_bundle_path,
             "fallback_reason": outcome.fallback_reason,
         }
+
+    @app.post("/api/v1/admin/jobs/drain-tier2")
+    async def trigger_tier2_drain(max_items: int = 2) -> dict[str, Any]:
+        return await drain_queued_radar_tier2(max_items=max_items, db_path=db_path)
 
     @app.post("/api/v1/admin/jobs/import")
     def import_bundle_api(req: ImportBundleRequest) -> dict[str, Any]:

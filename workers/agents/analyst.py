@@ -8,8 +8,9 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from apps.api.config import Settings, get_settings
 from apps.api.db import db_session, rebuild_fts_indexes, utc_now_iso
-from workers.agents.providers import LLMExecutionOutcome, LLMRouter
+from workers.agents.providers import LLMExecutionOutcome, LLMRouter, get_active_provider_status
 
 
 class StructuredRadarAnalysis(BaseModel):
@@ -148,3 +149,76 @@ def import_workspace_queue_bundle(bundle_path: Path, db_path: Path | None = None
         return {"job_id": job_id, "task_type": task_type, "radar_item_id": radar_item_id, "status": "imported"}
 
     raise ValueError(f"Unsupported bundle task_type: {task_type}")
+
+
+async def drain_queued_radar_tier2(
+    max_items: int = 2,
+    router: LLMRouter | None = None,
+    db_path: Path | None = None,
+    settings: Settings | None = None,
+) -> dict[str, Any]:
+    """Automatically analyze top queued high-importance radar items when a live $0 provider is configured.
+
+    Strictly respects ADR-0002 rolling quota limits (3/hr, 5/5h, 11/day). If no live provider is configured,
+    skips cleanly without generating unnecessary WorkspaceQueue files.
+    """
+    cfg = settings or get_settings()
+    status = get_active_provider_status(cfg)
+    if router is None and not status["has_live_provider"]:
+        return {
+            "skipped": True,
+            "reason": "no_live_provider_configured",
+            "analyzed": 0,
+            "items": [],
+        }
+
+    cap = max(1, min(int(max_items), cfg.max_auto_jobs_per_hour))
+    with db_session(db_path) as conn:
+        candidates = [
+            dict(r)
+            for r in conn.execute(
+                """
+                SELECT id, title, importance_score
+                FROM radar_items
+                WHERE analysis_state = 'queued'
+                ORDER BY importance_score DESC, published_at DESC
+                LIMIT ?
+                """,
+                (cap,),
+            ).fetchall()
+        ]
+
+    if not candidates:
+        return {"skipped": False, "reason": "no_queued_items", "analyzed": 0, "items": []}
+
+    active_router = router or LLMRouter(settings=cfg, db_path=db_path)
+    results: list[dict[str, Any]] = []
+    analyzed_count = 0
+
+    for row in candidates:
+        outcome = await analyze_radar_item_tier2(
+            int(row["id"]),
+            router=active_router,
+            db_path=db_path,
+        )
+        results.append(
+            {
+                "radar_id": int(row["id"]),
+                "title": row["title"],
+                "status": outcome.status,
+                "provider_used": outcome.provider_used,
+                "fallback_reason": outcome.fallback_reason,
+            }
+        )
+        if outcome.status == "succeeded":
+            analyzed_count += 1
+        else:
+            # Stop immediately on quota hit / transient error so we don't spam the workspace queue.
+            break
+
+    return {
+        "skipped": False,
+        "analyzed": analyzed_count,
+        "attempted": len(results),
+        "items": results,
+    }

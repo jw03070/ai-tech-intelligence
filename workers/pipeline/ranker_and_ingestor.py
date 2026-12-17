@@ -14,6 +14,7 @@ import httpx
 
 from apps.api.config import Settings, get_settings
 from apps.api.db import db_session, rebuild_fts_indexes, utc_now_iso
+from workers.agents.analyst import drain_queued_radar_tier2
 from workers.collectors.conferences import (
     collect_openalex_top_proceedings,
     collect_top_conferences_accepted,
@@ -554,4 +555,9 @@ async def run_windowed_catchup_collection(
                     )
                 summary["sources"][slug] = {"status": "failed", "error": str(exc)[:200]}
 
+    summary["tier2_auto_analysis"] = await drain_queued_radar_tier2(
+        max_items=2,
+        db_path=db_path,
+        settings=cfg,
+    )
     return summary
