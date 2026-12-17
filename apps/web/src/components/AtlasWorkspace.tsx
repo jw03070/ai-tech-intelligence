@@ -128,6 +128,14 @@ interface DashboardData {
     used_24h: number;
     limit_24h: number;
     workspace_queue_pending: number;
+    provider_status?: {
+      gemini_cli_installed: boolean;
+      codex_cli_installed: boolean;
+      gemini_free_api_configured: boolean;
+      has_live_provider: boolean;
+      primary_active_provider: string;
+      hard_cost_cap_usd: number;
+    };
   };
   latest_briefing: {
     id: number;
@@ -412,6 +420,9 @@ export default function AtlasWorkspace() {
   const [syncingAuthorId, setSyncingAuthorId] = useState<number | null>(null);
   const [deskQueue, setDeskQueue] = useState<DeskQueueItem[]>([]);
   const [publishingNotion, setPublishingNotion] = useState(false);
+  const [analyzingRadarId, setAnalyzingRadarId] = useState<number | null>(null);
+  const [drainingTier2, setDrainingTier2] = useState(false);
+  const [expandedRadarIds, setExpandedRadarIds] = useState<Record<number, boolean>>({});
 
   // Sandboxed Coding Challenge Lab State (Phase 7)
   const [challenges, setChallenges] = useState<CodingChallengeItem[]>([]);
@@ -1073,9 +1084,64 @@ export default function AtlasWorkspace() {
     }
   };
 
+  const handleAnalyzeRadarItem = async (radarId: number) => {
+    if (analyzingRadarId !== null || drainingTier2) return;
+    setAnalyzingRadarId(radarId);
+    showToast("ChatGPT Plus (codex_cli) AI 심층 분석을 시작했습니다... (약 20~30초 소요)");
+    try {
+      const res = await fetch(`/api/v1/admin/jobs/analyze-radar/${radarId}`, { method: "POST" });
+      if (!res.ok) throw new Error("분석 요청 실패");
+      const data = await res.json();
+      await refreshAllOnline();
+      if (data.status === "succeeded") {
+        setExpandedRadarIds((prev) => ({ ...prev, [radarId]: true }));
+        showToast(`AI 심층 분석 완료! (${data.provider_used})`);
+      } else {
+        showToast(`대기 큐 저장됨: ${data.fallback_reason || data.provider_used}`);
+      }
+    } catch {
+      showToast("AI 심층 분석 중 오류가 발생했습니다.");
+    } finally {
+      setAnalyzingRadarId(null);
+    }
+  };
+
+  const handleDrainTier2One = async () => {
+    if (drainingTier2 || analyzingRadarId !== null) return;
+    setDrainingTier2(true);
+    showToast("상위 중요도 논문 1건에 대해 AI 심층 분석을 실행 중입니다... (약 20~30초)");
+    try {
+      const res = await fetch("/api/v1/admin/jobs/drain-tier2?max_items=1", { method: "POST" });
+      if (!res.ok) throw new Error("실행 실패");
+      const data = await res.json();
+      await refreshAllOnline();
+      const firstItem = data.items?.[0];
+      if (data.analyzed > 0 && firstItem) {
+        setExpandedRadarIds((prev) => ({ ...prev, [firstItem.radar_id]: true }));
+        setRadarTypeFilter("analyzed");
+        showToast(`AI 심층 분석 완료: ${firstItem.title}`);
+      } else if (data.reason === "no_queued_items") {
+        showToast("대기 중인 미분석 항목이 없습니다. 개별 카드의 'AI 분석' 버튼을 눌러보세요.");
+      } else {
+        showToast(firstItem?.fallback_reason || "한도 도달 또는 대기 큐로 이동되었습니다.");
+      }
+    } catch {
+      showToast("자동 AI 분석 실행 중 오류가 발생했습니다.");
+    } finally {
+      setDrainingTier2(false);
+    }
+  };
+
+  const analyzedRadarCount = useMemo(
+    () => radarItems.filter((it) => it.analysis_state === "analyzed").length,
+    [radarItems],
+  );
+
   const filteredRadar = useMemo(() => {
     return radarItems.filter((it) => {
-      if (radarTypeFilter === "conference_accepted") {
+      if (radarTypeFilter === "analyzed") {
+        if (it.analysis_state !== "analyzed") return false;
+      } else if (radarTypeFilter === "conference_accepted") {
         if (it.publication_status !== "accepted" && it.publication_status !== "published") return false;
       } else if (radarTypeFilter && it.item_type !== radarTypeFilter) {
         return false;
@@ -1558,6 +1624,24 @@ export default function AtlasWorkspace() {
                             {frontierModels.length || 5}모델{pendingDrafts.length > 0 ? ` · ${pendingDrafts.length}대기` : ""}
                           </span>
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRadarTypeFilter("analyzed");
+                            setTab("radar");
+                          }}
+                          className="w-full py-3 flex items-center justify-between text-left"
+                        >
+                          <span className="inline-flex items-center gap-3">
+                            <span className="w-9 h-9 rounded-xl bg-[#f1efff] dark:bg-emerald-500/20 text-[#6355e8] dark:text-emerald-300 flex items-center justify-center">
+                              <Sparkles className="w-4 h-4" />
+                            </span>
+                            <span className="text-[14px] font-semibold text-[#333d4b] dark:text-zinc-200">AI 심층 분석 완료</span>
+                          </span>
+                          <span className="text-[15px] font-extrabold tabular-nums text-[#6355e8] dark:text-emerald-300">
+                            {analyzedRadarCount}건 · 오늘 {dashboard?.llm_budget.used_24h ?? 0}/{dashboard?.llm_budget.limit_24h ?? 11}
+                          </span>
+                        </button>
                       </div>
                     </div>
 
@@ -1847,9 +1931,40 @@ export default function AtlasWorkspace() {
                 )}
               </div>
             )}
+            {/* Tier-2 $0 AI Deep Analysis Control Banner */}
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-[#f1efff] dark:bg-[#1a2240] border border-[#e3dfff] dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 space-y-0.5">
+                <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#5446d9] dark:text-emerald-300">
+                  <Sparkles className="w-4 h-4 shrink-0" />
+                  $0 AI 심층 분석 엔진 (
+                  {dashboard?.llm_budget.provider_status?.primary_active_provider === "codex_cli"
+                    ? "ChatGPT Plus · codex_cli"
+                    : dashboard?.llm_budget.provider_status?.primary_active_provider || "codex_cli"}
+                  )
+                </div>
+                <p className="text-[11px] text-[#4e5968] dark:text-zinc-300">
+                  분석 완료 <strong className="text-[#191f28] dark:text-white">{analyzedRadarCount}건</strong> · 오늘 자동 예산{" "}
+                  <strong className="font-mono">
+                    {dashboard?.llm_budget.used_24h ?? 0}/{dashboard?.llm_budget.limit_24h ?? 11}
+                  </strong>{" "}
+                  · 각 카드의 <strong>AI 분석</strong> 버튼으로 원하는 논문을 바로 분석할 수 있습니다.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={drainingTier2 || analyzingRadarId !== null || isOffline}
+                onClick={handleDrainTier2One}
+                className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-500 text-white hover:bg-emerald-600 disabled:opacity-50 shadow-sm"
+              >
+                <Sparkles className={`w-3.5 h-3.5 ${drainingTier2 ? "animate-spin" : ""}`} />
+                {drainingTier2 ? "AI 분석 중..." : "상위 1건 AI 분석 실행"}
+              </button>
+            </div>
+
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               {[
                 ["", "전체"],
+                ["analyzed", `AI 분석 완료 (${analyzedRadarCount})`],
                 ["conference_accepted", "학회 채택"],
                 ["paper", "논문"],
                 ["release", "오픈소스"],
@@ -1905,67 +2020,134 @@ export default function AtlasWorkspace() {
             )}
 
             <div className="grid md:grid-cols-2 gap-3">
-              {filteredRadar.map((item) => (
-                <article
-                  key={item.id}
-                  className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between gap-2.5"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {item.venue && item.venue.toLowerCase() !== "arxiv" && (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                            {item.venue}
-                          </span>
-                        )}
-                        <EvidenceBadge badge={item.verification_badge} />
-                        <span className="text-[11px] text-zinc-500 font-mono">{item.published_at.slice(0, 10)}</span>
+              {filteredRadar.map((item) => {
+                const isAnalyzed = item.analysis_state === "analyzed";
+                const isExpanded = !!expandedRadarIds[item.id];
+                const isAnalyzingThis = analyzingRadarId === item.id;
+                return (
+                  <article
+                    key={item.id}
+                    className={`p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-zinc-900/80 border flex flex-col justify-between gap-2.5 ${
+                      isAnalyzed
+                        ? "border-emerald-500/45 shadow-[0_2px_14px_rgba(99,85,232,0.08)]"
+                        : "border-zinc-200 dark:border-zinc-800"
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {isAnalyzed && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#f1efff] dark:bg-emerald-500/20 text-[#5446d9] dark:text-emerald-300 border border-[#d9d2ff] dark:border-emerald-500/40">
+                              <Sparkles className="w-3 h-3" /> AI 심층 분석
+                            </span>
+                          )}
+                          {item.venue && item.venue.toLowerCase() !== "arxiv" && (
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                              {item.venue}
+                            </span>
+                          )}
+                          <EvidenceBadge badge={item.verification_badge} />
+                          <span className="text-[11px] text-zinc-500 font-mono">{item.published_at.slice(0, 10)}</span>
+                        </div>
+                        <span className="text-[11px] font-mono text-emerald-500 font-bold shrink-0">★ {item.importance_score}</span>
                       </div>
-                      <span className="text-[11px] font-mono text-emerald-500 font-bold shrink-0">★ {item.importance_score}</span>
-                    </div>
-                    <a
-                      href={item.primary_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[15px] font-bold leading-snug hover:text-emerald-400 inline-flex items-start gap-1"
-                    >
-                      <span className="line-clamp-2">{item.title}</span>
-                      <ExternalLink className="w-3.5 h-3.5 shrink-0 mt-1 opacity-50" />
-                    </a>
-                    <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1.5 leading-relaxed line-clamp-2">
-                      {item.summary_ko}
-                    </p>
-                  </div>
+                      <a
+                        href={item.primary_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[15px] font-bold leading-snug hover:text-emerald-500 inline-flex items-start gap-1"
+                      >
+                        <span className="line-clamp-2">{item.title}</span>
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0 mt-1 opacity-50" />
+                      </a>
+                      <p
+                        className={`text-xs text-zinc-600 dark:text-zinc-300 mt-1.5 leading-relaxed ${
+                          isExpanded ? "" : "line-clamp-3"
+                        }`}
+                      >
+                        {item.summary_ko}
+                      </p>
 
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
-                    <div className="flex flex-wrap gap-1">
-                      {item.topic_tags.slice(0, 2).map((tag) => (
-                        <button
-                          key={tag}
-                          type="button"
-                          onClick={() => {
-                            setSelectedTopicSlug(tag);
-                            setSelectedLevel(1);
-                            loadStudy(tag, 1);
-                            setTab("study");
-                          }}
-                          className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-emerald-600 dark:text-emerald-300"
-                        >
-                          #{tag}
-                        </button>
-                      ))}
+                      {isExpanded && (
+                        <div className="mt-3 p-3 rounded-xl bg-[#f7f6ff] dark:bg-zinc-950 border border-[#e3dfff] dark:border-zinc-800 space-y-2 text-[12px] leading-relaxed">
+                          {item.problem_solved && (
+                            <div>
+                              <div className="text-[11px] font-bold text-[#5446d9] dark:text-emerald-300">해결하려는 문제</div>
+                              <p className="text-zinc-700 dark:text-zinc-300">{item.problem_solved}</p>
+                            </div>
+                          )}
+                          {item.core_mechanism && (
+                            <div>
+                              <div className="text-[11px] font-bold text-[#5446d9] dark:text-emerald-300">핵심 메커니즘</div>
+                              <p className="text-zinc-700 dark:text-zinc-300">{item.core_mechanism}</p>
+                            </div>
+                          )}
+                          {item.experiment_conditions && (
+                            <div>
+                              <div className="text-[11px] font-bold text-[#5446d9] dark:text-emerald-300">실험 조건</div>
+                              <p className="text-zinc-700 dark:text-zinc-300">{item.experiment_conditions}</p>
+                            </div>
+                          )}
+                          {item.limitations && (
+                            <div>
+                              <div className="text-[11px] font-bold text-rose-600 dark:text-rose-400">한계점 및 주의</div>
+                              <p className="text-zinc-700 dark:text-zinc-300">{item.limitations}</p>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      disabled={isOffline}
-                      onClick={() => handleProposeDiffFromRadar(item.id)}
-                      className="text-[11px] px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 disabled:opacity-40"
-                    >
-                      반영 제안
-                    </button>
-                  </div>
-                </article>
-              ))}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+                      <div className="flex flex-wrap gap-1">
+                        {item.topic_tags.slice(0, 2).map((tag) => (
+                          <button
+                            key={tag}
+                            type="button"
+                            onClick={() => {
+                              setSelectedTopicSlug(tag);
+                              setSelectedLevel(1);
+                              loadStudy(tag, 1);
+                              setTab("study");
+                            }}
+                            className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-emerald-600 dark:text-emerald-300"
+                          >
+                            #{tag}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedRadarIds((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
+                          className="text-[11px] px-2.5 py-1 rounded-lg bg-[#f1efff] dark:bg-zinc-800 text-[#5446d9] dark:text-emerald-300 font-semibold"
+                        >
+                          {isExpanded ? "분석 접기" : isAnalyzed ? "AI 리포트 보기" : "상세 보기"}
+                        </button>
+                        {!isAnalyzed && (
+                          <button
+                            type="button"
+                            disabled={isOffline || isAnalyzingThis || drainingTier2}
+                            onClick={() => handleAnalyzeRadarItem(item.id)}
+                            className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg bg-emerald-500 text-white font-bold disabled:opacity-50"
+                          >
+                            <Sparkles className={`w-3 h-3 ${isAnalyzingThis ? "animate-spin" : ""}`} />
+                            {isAnalyzingThis ? "분석 중..." : "AI 분석"}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={isOffline}
+                          onClick={() => handleProposeDiffFromRadar(item.id)}
+                          className="text-[11px] px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 disabled:opacity-40"
+                        >
+                          반영 제안
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           </div>
         )}
