@@ -281,6 +281,15 @@ interface DeskQueueItem {
   created_at: string;
 }
 
+interface GithubTrendItem {
+  rank: number;
+  full_name: string;
+  html_url: string;
+  stars: number;
+  language: string;
+  description: string;
+}
+
 const LEVEL_LABELS_KO: Record<number, string> = {
   1: "Lv.1 그림",
   2: "Lv.2 개념",
@@ -419,6 +428,7 @@ export default function AtlasWorkspace() {
   const [searchingAuthors, setSearchingAuthors] = useState(false);
   const [syncingAuthorId, setSyncingAuthorId] = useState<number | null>(null);
   const [deskQueue, setDeskQueue] = useState<DeskQueueItem[]>([]);
+  const [githubTrends, setGithubTrends] = useState<GithubTrendItem[]>([]);
   const [publishingNotion, setPublishingNotion] = useState(false);
   const [analyzingRadarId, setAnalyzingRadarId] = useState<number | null>(null);
   const [drainingTier2, setDrainingTier2] = useState(false);
@@ -515,7 +525,7 @@ export default function AtlasWorkspace() {
 
   const refreshAllOnline = useCallback(async () => {
     try {
-      const [dashRes, topicsRes, radarRes, insRes, draftRes, graphRes, chalRes, frontierRes, authorsRes, deskRes] =
+      const [dashRes, topicsRes, radarRes, insRes, draftRes, graphRes, chalRes, frontierRes, authorsRes, deskRes, ghTrendRes] =
         await Promise.all([
           fetch("/api/v1/dashboard"),
           fetch("/api/v1/topics"),
@@ -527,6 +537,7 @@ export default function AtlasWorkspace() {
           fetch("/api/v1/frontier-models"),
           fetch("/api/v1/authors"),
           fetch("/api/v1/learning/desk-queue"),
+          fetch("/api/v1/github/trending?limit=5"),
         ]);
       if (!dashRes.ok) throw new Error("API unavailable");
       const dash = (await dashRes.json()) as DashboardData;
@@ -539,6 +550,7 @@ export default function AtlasWorkspace() {
       const frontierData = frontierRes.ok ? await frontierRes.json() : { models: [] };
       const authorsData = authorsRes.ok ? await authorsRes.json() : { authors: [] };
       const deskData = deskRes.ok ? await deskRes.json() : { items: [] };
+      const ghTrendData = ghTrendRes.ok ? await ghTrendRes.json() : { items: [] };
 
       setIsOffline(false);
       setDashboard(dash);
@@ -549,6 +561,7 @@ export default function AtlasWorkspace() {
       setFrontierModels(frontierData.models || []);
       setTrackedAuthors(authorsData.authors || []);
       setDeskQueue(deskData.items || []);
+      setGithubTrends(ghTrendData.items || []);
       if (graphData) setTopicGraph(graphData);
       if (chalData.challenges && chalData.challenges.length > 0) {
         setChallenges(chalData.challenges);
@@ -1143,7 +1156,13 @@ export default function AtlasWorkspace() {
         if (it.analysis_state !== "analyzed") return false;
       } else if (radarTypeFilter === "conference_accepted") {
         if (it.publication_status !== "accepted" && it.publication_status !== "published") return false;
+      } else if (radarTypeFilter === "release") {
+        // GitHub Trending TOP 5 is rendered in its dedicated clean leaderboard card above
+        return false;
       } else if (radarTypeFilter && it.item_type !== radarTypeFilter) {
+        return false;
+      } else if (!radarTypeFilter && it.item_type === "release") {
+        // Keep main '전체' feed clean: hide noisy raw GitHub release dumps (shown concisely in GitHub TOP 5 card)
         return false;
       }
       if (radarQuery.trim()) {
@@ -1967,7 +1986,7 @@ export default function AtlasWorkspace() {
                 ["analyzed", `AI 분석 완료 (${analyzedRadarCount})`],
                 ["conference_accepted", "학회 채택"],
                 ["paper", "논문"],
-                ["release", "오픈소스"],
+                ["release", "GitHub TOP 5"],
                 ["tech_report", "리포트"],
                 ["community", "커뮤니티"],
               ].map(([val, label]) => (
@@ -1985,6 +2004,77 @@ export default function AtlasWorkspace() {
                 </button>
               ))}
             </div>
+
+            {/* Clean Compact GitHub AI Trend TOP 5 Card (replaces verbose release changelog dumps) */}
+            {(radarTypeFilter === "" || radarTypeFilter === "release") && githubTrends.length > 0 && (
+              <div className="p-4 rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800 shadow-[0_2px_12px_rgba(15,23,42,0.04)] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-2">
+                    <span className="w-7 h-7 rounded-xl bg-[#f1efff] dark:bg-emerald-500/20 text-[#6355e8] dark:text-emerald-300 flex items-center justify-center text-xs font-black">
+                      GH
+                    </span>
+                    <div>
+                      <h3 className="text-[14px] font-extrabold text-[#191f28] dark:text-white leading-tight">
+                        GitHub AI 트렌드 TOP 5
+                      </h3>
+                      <p className="text-[11px] text-zinc-400">최근 30일 급상승 오픈소스 1~5위</p>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500">
+                    TOP 5
+                  </span>
+                </div>
+
+                <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                  {githubTrends.slice(0, 5).map((gh) => (
+                    <a
+                      key={gh.full_name}
+                      href={gh.html_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="py-2.5 flex items-start justify-between gap-3 group"
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span
+                          className={`shrink-0 w-6 h-6 rounded-lg text-[11px] font-extrabold flex items-center justify-center mt-0.5 tabular-nums ${
+                            gh.rank === 1
+                              ? "bg-[#6355e8] text-white"
+                              : gh.rank <= 3
+                              ? "bg-[#f1efff] text-[#5446d9] dark:bg-emerald-500/20 dark:text-emerald-300"
+                              : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+                          }`}
+                        >
+                          {gh.rank}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[13px] font-bold text-[#191f28] dark:text-white group-hover:text-[#6355e8] truncate">
+                              {gh.full_name}
+                            </span>
+                            {gh.language && (
+                              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500">
+                                {gh.language}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[12px] text-zinc-500 dark:text-zinc-400 line-clamp-1 mt-0.5">
+                            {gh.description}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="shrink-0 flex items-center gap-1 text-[12px] font-mono font-bold text-[#5446d9] dark:text-emerald-300 tabular-nums pt-0.5">
+                        {gh.stars > 0 && (
+                          <span>
+                            ★ {gh.stars >= 1000 ? `${(gh.stars / 1000).toFixed(1)}k` : gh.stars}
+                          </span>
+                        )}
+                        <ExternalLink className="w-3.5 h-3.5 text-zinc-400 group-hover:text-[#6355e8]" />
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {clipOpen && (
               <form

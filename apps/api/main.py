@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import re
+import time
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -291,6 +294,96 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
             "due_reviews": due_reviews,
             "sources": sources,
         }
+
+    # ------------------------- GitHub AI Trending Top 5 (Cached $0) -------------------------
+    _gh_trending_cache: dict[str, Any] = {"fetched_at": 0.0, "items": [], "source": "cache"}
+
+    @app.get("/api/v1/github/trending")
+    def get_github_trending(limit: int = Query(default=5, ge=1, le=10), force: bool = False) -> dict[str, Any]:
+        now_ts = time.time()
+        if not force and _gh_trending_cache["items"] and (now_ts - float(_gh_trending_cache["fetched_at"])) < 1800:
+            return {
+                "source": _gh_trending_cache["source"],
+                "updated_at": _gh_trending_cache.get("updated_at") or utc_now_iso(),
+                "items": _gh_trending_cache["items"][:limit],
+            }
+
+        cfg = get_settings()
+        since_date = (datetime.now(UTC) - timedelta(days=30)).strftime("%Y-%m-%d")
+        headers = {
+            "User-Agent": "ai-tech-atlas/0.2",
+            "Accept": "application/vnd.github+json",
+        }
+        if cfg.github_public_token:
+            headers["Authorization"] = f"Bearer {cfg.github_public_token}"
+
+        try:
+            with httpx.Client(timeout=8.0, headers=headers) as client:
+                resp = client.get(
+                    "https://api.github.com/search/repositories",
+                    params={
+                        "q": f"(llm OR agent OR transformer OR ai) created:>{since_date}",
+                        "sort": "stars",
+                        "order": "desc",
+                        "per_page": 10,
+                    },
+                )
+            if resp.status_code == 200:
+                raw_repos = resp.json().get("items") or []
+                items = []
+                for idx, repo in enumerate(raw_repos[:10], start=1):
+                    desc = (repo.get("description") or "").strip()
+                    items.append(
+                        {
+                            "rank": idx,
+                            "full_name": repo.get("full_name") or "",
+                            "html_url": repo.get("html_url") or "",
+                            "stars": int(repo.get("stargazers_count") or 0),
+                            "language": repo.get("language") or "AI",
+                            "description": desc[:140] if desc else "최근 30일 급상승 AI/LLM 오픈소스 프로젝트",
+                        }
+                    )
+                if items:
+                    updated_iso = utc_now_iso()
+                    _gh_trending_cache.update({"fetched_at": now_ts, "items": items, "source": "github_search_30d", "updated_at": updated_iso})
+                    return {"source": "github_search_30d", "updated_at": updated_iso, "items": items[:limit]}
+        except Exception:
+            pass
+
+        # Fallback: top distinct OSS repos from local SQLite radar_items
+        with _db() as conn:
+            rows = conn.execute(
+                """
+                SELECT title, primary_url, authors_or_org, importance_score, summary_ko
+                FROM radar_items
+                WHERE item_type = 'release'
+                ORDER BY importance_score DESC, published_at DESC
+                LIMIT 40
+                """
+            ).fetchall()
+        seen_repos: set[str] = set()
+        fallback_items = []
+        for r in rows:
+            m = re.match(r"^\[([^\]]+)\]", r["title"] or "")
+            repo_name = m.group(1) if m else (r["authors_or_org"] or r["title"])
+            if repo_name in seen_repos:
+                continue
+            seen_repos.add(repo_name)
+            clean_desc = re.sub(r"^\[[^\]]+\]\s*", "", r["summary_ko"] or "")
+            clean_desc = re.sub(r"[#*`]+", "", clean_desc).strip()
+            fallback_items.append(
+                {
+                    "rank": len(fallback_items) + 1,
+                    "full_name": repo_name,
+                    "html_url": r["primary_url"],
+                    "stars": 0,
+                    "language": "OSS",
+                    "description": clean_desc[:120],
+                }
+            )
+            if len(fallback_items) >= limit:
+                break
+        return {"source": "local_fallback", "updated_at": utc_now_iso(), "items": fallback_items}
 
     # ------------------------- Radar & Papers -------------------------
     @app.get("/api/v1/radar")
