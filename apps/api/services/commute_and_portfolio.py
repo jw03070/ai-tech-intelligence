@@ -514,6 +514,22 @@ def _markdown_to_notion_blocks(markdown_text: str, max_blocks: int = 80) -> list
     return blocks
 
 
+def normalize_notion_page_id(raw_value: str) -> str:
+    """Extract a canonical 32-hex dashed Notion UUID from a full Notion URL or raw page ID."""
+    import re
+
+    val = (raw_value or "").strip()
+    if not val:
+        return ""
+    compact = re.sub(r"[^0-9a-fA-F]", "", val.split("?", 1)[0].split("#", 1)[0])
+    # Full Notion URLs end with the 32-hex page ID; take the last 32 hex chars if present.
+    m = re.search(r"([0-9a-fA-F]{32})$", compact)
+    if not m:
+        return val
+    h = m.group(1).lower()
+    return f"{h[0:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:32]}"
+
+
 def publish_document_to_notion_api(
     conn: sqlite3.Connection,
     document_id: int,
@@ -533,7 +549,7 @@ def publish_document_to_notion_api(
 
     cfg = settings or get_settings()
     token = (cfg.notion_token or "").strip()
-    parent_page_id = (cfg.notion_portfolio_parent_page_id or "").strip()
+    parent_page_id = normalize_notion_page_id(cfg.notion_portfolio_parent_page_id or "")
     if not token or not parent_page_id:
         raise ValueError(
             "Notion API 미연결: `.env`에 `NOTION_TOKEN`과 `NOTION_PORTFOLIO_PARENT_PAGE_ID`를 설정하면 원클릭 자동 발행이 활성화됩니다."
