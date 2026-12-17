@@ -224,6 +224,25 @@ class GeminiCLIProvider:
             raise SchemaValidationError(f"Gemini CLI output failed Pydantic validation: {exc}") from exc
 
 
+def to_openai_strict_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Normalize a Pydantic JSON Schema for OpenAI Structured Outputs (`strict: true`)."""
+    node = dict(schema)
+    if node.get("type") == "object" or "properties" in node:
+        props = node.get("properties") or {}
+        normalized_props = {k: to_openai_strict_schema(v) for k, v in props.items() if isinstance(v, dict)}
+        node["properties"] = normalized_props
+        node["required"] = list(normalized_props.keys())
+        node["additionalProperties"] = False
+    if "items" in node and isinstance(node["items"], dict):
+        node["items"] = to_openai_strict_schema(node["items"])
+    if "$defs" in node and isinstance(node["$defs"], dict):
+        node["$defs"] = {k: to_openai_strict_schema(v) for k, v in node["$defs"].items() if isinstance(v, dict)}
+    for comb in ("anyOf", "oneOf", "allOf"):
+        if comb in node and isinstance(node[comb], list):
+            node[comb] = [to_openai_strict_schema(v) if isinstance(v, dict) else v for v in node[comb]]
+    return node
+
+
 class CodexCLIProvider:
     """2nd-priority $0 subscription CLI provider (`codex exec --ephemeral --sandbox read-only`)."""
 
@@ -249,17 +268,19 @@ class CodexCLIProvider:
             raise ProviderUnavailableError(f"Codex CLI binary '{self.settings.codex_cli_bin}' not installed.")
 
         full_prompt = build_isolated_prompt(system_prompt, user_payload, response_schema)
+        strict_schema = to_openai_strict_schema(response_schema.model_json_schema())
         with tempfile.TemporaryDirectory() as tmpdir:
             schema_file = Path(tmpdir) / "schema.json"
             out_file = Path(tmpdir) / "output.json"
             schema_file.write_text(
-                json.dumps(response_schema.model_json_schema(), ensure_ascii=False, indent=2),
+                json.dumps(strict_schema, ensure_ascii=False, indent=2),
                 encoding="utf-8",
             )
             proc = await asyncio.create_subprocess_exec(
                 binary,
                 "exec",
                 "--ephemeral",
+                "--skip-git-repo-check",
                 "--sandbox",
                 "read-only",
                 "--output-schema",
@@ -283,12 +304,12 @@ class CodexCLIProvider:
             stderr_text = stderr_b.decode("utf-8", errors="replace")
             if proc.returncode != 0:
                 lowered = stderr_text.lower()
-                if "429" in lowered or "limit" in lowered or "quota" in lowered:
+                if any(tok in lowered for tok in ("429", "rate limit", "rate_limit", "usage limit", "quota", "too many requests")):
                     self._circuit_open = True
-                    raise QuotaExhaustedError(f"Codex CLI quota reached: {stderr_text[:240]}")
-                if "login" in lowered or "auth" in lowered:
-                    raise ProviderUnavailableError(f"Codex CLI not authenticated: {stderr_text[:240]}")
-                raise ProviderError(f"Codex CLI exited with {proc.returncode}: {stderr_text[:240]}")
+                    raise QuotaExhaustedError(f"Codex CLI quota reached: {stderr_text[-320:]}")
+                if "not logged in" in lowered or "unauthorized" in lowered or "401" in lowered:
+                    raise ProviderUnavailableError(f"Codex CLI not authenticated: {stderr_text[-320:]}")
+                raise ProviderError(f"Codex CLI exited with {proc.returncode}: {stderr_text[-320:]}")
 
             raw_result = (
                 out_file.read_text(encoding="utf-8")
