@@ -265,8 +265,9 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
         item_type: str = "",
         topic_slug: str = "",
         verification_badge: str = "",
+        publication_status: str = "",
         min_score: float = 0.0,
-        limit: int = Query(default=40, le=100),
+        limit: int = Query(default=60, le=120),
     ) -> dict[str, Any]:
         with _db() as conn:
             clauses = ["ri.importance_score >= ?"]
@@ -278,6 +279,9 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
             if verification_badge:
                 clauses.append("ri.verification_badge = ?")
                 params.append(verification_badge)
+            if publication_status:
+                clauses.append("ri.publication_status = ?")
+                params.append(publication_status)
             if topic_slug:
                 clauses.append(
                     "EXISTS (SELECT 1 FROM radar_item_topics rit JOIN tech_topics tt ON tt.id = rit.topic_id WHERE rit.radar_item_id = ri.id AND tt.slug = ?)"
@@ -285,16 +289,19 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
                 params.append(topic_slug)
             if q.strip():
                 like = f"%{q.strip()}%"
-                clauses.append("(ri.title LIKE ? OR ri.summary_ko LIKE ? OR ri.core_mechanism LIKE ? OR ri.authors_or_org LIKE ?)")
-                params.extend([like, like, like, like])
+                clauses.append("(ri.title LIKE ? OR ri.summary_ko LIKE ? OR ri.core_mechanism LIKE ? OR ri.authors_or_org LIKE ? OR COALESCE(p.venue, '') LIKE ?)")
+                params.extend([like, like, like, like, like])
 
             where_sql = " AND ".join(clauses)
             params.append(limit)
             rows = conn.execute(
                 f"""
                 SELECT ri.*,
+                       COALESCE(p.venue, '') AS venue,
+                       COALESCE(p.citation_count, 0) AS citation_count,
                        (SELECT COUNT(*) FROM source_items si WHERE si.radar_item_id = ri.id) AS linked_sources_count
                 FROM radar_items ri
+                LEFT JOIN papers p ON p.radar_item_id = ri.id
                 WHERE {where_sql}
                 ORDER BY ri.importance_score DESC, ri.published_at DESC
                 LIMIT ?

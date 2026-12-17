@@ -24,6 +24,8 @@ export interface RadarItem {
   topic_tags: string[];
   user_status: string;
   analysis_state: string;
+  venue?: string;
+  citation_count?: number;
   linked_sources_count?: number;
 }
 

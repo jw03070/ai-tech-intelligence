@@ -61,7 +61,7 @@ def seeded_db(tmp_path: Path) -> Path:
     counts = init_and_seed(db_file)
     assert counts["topics"] == 30
     assert counts["relations"] == 33
-    assert counts["sources"] == 6
+    assert counts["sources"] == 8
     all_seed = seed_wave1_curriculum(db_file)
     assert all_seed["documents_loaded"] >= 96
     assert all_seed["questions_loaded"] >= 158

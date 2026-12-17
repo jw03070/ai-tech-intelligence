@@ -14,6 +14,10 @@ import httpx
 
 from apps.api.config import Settings, get_settings
 from apps.api.db import db_session, rebuild_fts_indexes, utc_now_iso
+from workers.collectors.conferences import (
+    collect_openalex_top_proceedings,
+    collect_top_conferences_accepted,
+)
 from workers.collectors.models import CollectedRawItem, compute_content_hash, normalize_url
 from workers.collectors.tier1 import (
     USER_AGENT,
@@ -220,11 +224,15 @@ class RuleRanker:
         exp_sents = [s for s in sents if QUANT_EVIDENCE_PATTERNS.search(s)]
         experiments = exp_sents[0] if exp_sents else "세부 벤치마크·실험 설정은 원문 Section/Table 확인 필요"
         topic_label = ", ".join(slug for _, slug, _ in top_matches[:2]) or "일반 AI/LLM"
-        badge_ko = {
-            "verified_fact": "공식 릴리스/검증 사실",
-            "author_claim": "저자 주장(독립 재현 전)",
-            "community_report": "커뮤니티 보고/토론",
-        }.get(item.verification_badge, "미검증")
+        badge_ko = (
+            f"{item.venue} 공식 채택"
+            if item.publication_status in ("accepted", "published") and item.venue and item.venue.lower() != "arxiv"
+            else {
+                "verified_fact": "공식 릴리스/검증 사실",
+                "author_claim": "저자 주장(독립 재현 전)",
+                "community_report": "커뮤니티 보고/토론",
+            }.get(item.verification_badge, "미검증")
+        )
         summary_ko = (
             f"[{badge_ko} · 관련 영역: {topic_label}] {problem[:220]}"
             + (f" 핵심 접근: {mechanism[:220]}" if len(sents) >= 2 else "")
@@ -498,6 +506,10 @@ async def run_windowed_catchup_collection(
                     raw_items = await collect_hackernews_ai(client, since_iso=since_iso)
                 elif src["source_type"] == "reddit":
                     raw_items = await collect_reddit_localllama(client, since_iso=since_iso)
+                elif src["source_type"] == "conference_accepted":
+                    raw_items = await collect_top_conferences_accepted(client, max_per_conference=8)
+                elif src["source_type"] == "openalex_conferences":
+                    raw_items = await collect_openalex_top_proceedings(client, max_per_venue=6)
                 else:
                     raw_items = []
 

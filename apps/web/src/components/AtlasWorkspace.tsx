@@ -405,7 +405,7 @@ export default function AtlasWorkspace() {
       const [dashRes, topicsRes, radarRes, insRes, draftRes, graphRes, chalRes] = await Promise.all([
         fetch("/api/v1/dashboard"),
         fetch("/api/v1/topics"),
-        fetch("/api/v1/radar?limit=60"),
+        fetch("/api/v1/radar?limit=100"),
         fetch("/api/v1/insights"),
         fetch("/api/v1/study/drafts/pending"),
         fetch("/api/v1/topics/graph"),
@@ -843,13 +843,18 @@ export default function AtlasWorkspace() {
 
   const filteredRadar = useMemo(() => {
     return radarItems.filter((it) => {
-      if (radarTypeFilter && it.item_type !== radarTypeFilter) return false;
+      if (radarTypeFilter === "conference_accepted") {
+        if (it.publication_status !== "accepted" && it.publication_status !== "published") return false;
+      } else if (radarTypeFilter && it.item_type !== radarTypeFilter) {
+        return false;
+      }
       if (radarQuery.trim()) {
         const q = radarQuery.toLowerCase();
         return (
           it.title.toLowerCase().includes(q) ||
           it.summary_ko.toLowerCase().includes(q) ||
-          it.core_mechanism.toLowerCase().includes(q)
+          it.core_mechanism.toLowerCase().includes(q) ||
+          (it.venue || "").toLowerCase().includes(q)
         );
       }
       return true;
@@ -1349,6 +1354,7 @@ export default function AtlasWorkspace() {
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               {[
                 ["", "전체"],
+                ["conference_accepted", "🏆 학회 채택"],
                 ["paper", "논문"],
                 ["release", "오픈소스"],
                 ["tech_report", "리포트"],
@@ -1410,11 +1416,16 @@ export default function AtlasWorkspace() {
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {item.venue && item.venue.toLowerCase() !== "arxiv" && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-600 dark:text-violet-300 border border-violet-500/30">
+                            🏆 {item.venue}
+                          </span>
+                        )}
                         <EvidenceBadge badge={item.verification_badge} />
                         <span className="text-[11px] text-zinc-500 font-mono">{item.published_at.slice(0, 10)}</span>
                       </div>
-                      <span className="text-[11px] font-mono text-emerald-500 font-bold">★ {item.importance_score}</span>
+                      <span className="text-[11px] font-mono text-emerald-500 font-bold shrink-0">★ {item.importance_score}</span>
                     </div>
                     <a
                       href={item.primary_url}
