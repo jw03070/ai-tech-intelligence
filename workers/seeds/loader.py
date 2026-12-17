@@ -9,6 +9,7 @@ from apps.api.db import db_session, rebuild_fts_indexes
 from apps.api.services.study_service import upsert_question_seed, upsert_study_document_seed
 
 TRACK_MODULES = (
+    "workers.seeds.track_basic",
     "workers.seeds.track_core",
     "workers.seeds.track_apps",
     "workers.seeds.track_systems",

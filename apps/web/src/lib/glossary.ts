@@ -14,6 +14,55 @@ export interface GlossaryEntry {
 
 export const AI_GLOSSARY: GlossaryEntry[] = [
   {
+    key: "backpropagation",
+    label: "오차역전파 (Backpropagation)",
+    shortKo: "AI가 틀린 오차(Loss)를 출력에서 입력 방향으로 거꾸로 되짚어, 수십억 개 가중치 각각의 책임 비율을 단 1번에 계산하는 핵심 학습 원리입니다.",
+    analogyKo: "요리가 너무 짰을 때 조리 과정을 거꾸로 되짚어 '소금 넣는 단계를 줄이자'고 찾아내는 복기 과정과 같아요.",
+    aliases: ["Backpropagation", "오차역전파", "역전파"],
+  },
+  {
+    key: "gradient-descent",
+    label: "경사하강법 (Gradient Descent)",
+    shortKo: "기울기(경사)를 따라 오차가 작아지는 내리막 방향으로 가중치 숫자를 조금씩 수정하며 정답에 가까워지는 최적화 방법입니다.",
+    analogyKo: "안개 낀 산에서 발밑 경사만 느끼며 가장 낮은 골짜기(오차 0)로 한 걸음씩 내려가는 것과 같아요.",
+    aliases: ["Gradient Descent", "경사하강법", "AdamW"],
+  },
+  {
+    key: "seq2seq",
+    label: "Seq2Seq (인코더-디코더)",
+    shortKo: "입력 문장을 읽는 인코더와 출력 문장을 쓰는 디코더를 이어 붙여 번역·요약을 수행하는 신경망 구조입니다.",
+    analogyKo: "통역사가 영어 문장을 끝까지 들은 뒤(인코더) 한국어로 옮겨 말하는(디코더) 2단계 구조예요.",
+    aliases: ["Seq2Seq", "RNN", "LSTM"],
+  },
+  {
+    key: "self-attention",
+    label: "Self-Attention (자기 어텐션)",
+    shortKo: "문장 속 모든 단어가 순서대로 기다리지 않고 한꺼번에 서로를 바라보며 관련도를 계산해 문맥을 파악하는 트랜스포머의 심장입니다.",
+    analogyKo: "원탁 회의에서 모든 참석자가 동시에 눈을 맞추며 '그것'이 누구를 가리키는지 바로 파악하는 것과 같아요.",
+    aliases: ["Self-Attention", "Multi-Head Attention", "Positional Encoding", "위치 인코딩"],
+  },
+  {
+    key: "perplexity",
+    label: "Perplexity (혼란도) & Causal Mask",
+    shortKo: "Perplexity는 AI가 다음 단어를 고를 때 평균 몇 개 후보 사이에서 망설이는지 보여 주는 성적표이고, Causal Mask는 학습 중 미래 정답을 가리는 가림판입니다.",
+    analogyKo: "Perplexity가 5라면 평균 5지선다 정도만 고민할 만큼 똑똑하다는 뜻이고, Causal Mask는 문제집 정답을 가리는 종이예요.",
+    aliases: ["Perplexity", "Causal Mask", "Cross-Entropy", "Teacher Forcing"],
+  },
+  {
+    key: "scaling-laws",
+    label: "스케일링 법칙 (Scaling Laws)",
+    shortKo: "모델 크기(N), 데이터 양(D), GPU 연산량(C)을 키울수록 AI 오차가 예측 가능한 거듭제곱 법칙으로 꾸준히 줄어든다는 발견입니다.",
+    analogyKo: "공부 시간과 교재 권수를 균형 있게(Chinchilla 1:20) 늘릴수록 모의고사 점수가 공식처럼 꾸준히 오르는 현상이에요.",
+    aliases: ["Scaling Laws", "스케일링 법칙", "Chinchilla", "Kaplan"],
+  },
+  {
+    key: "subword-tokenization",
+    label: "서브워드 토크나이징 (BPE · WordPiece · Unigram)",
+    shortKo: "문장을 단어 통째로도, 글자 1개씩도 아닌 '자주 나오는 글자 조각(서브워드)'으로 잘라 신조어(OOV)를 없애고 문장 길이도 짧게 유지하는 기술입니다.",
+    analogyKo: "모든 영어 단어를 통째로 외우는 대신 자주 쓰는 접두사·어근 레고 블록으로 조립해 읽는 방법이에요.",
+    aliases: ["WordPiece", "Unigram", "SentencePiece", "OOV", "Word2Vec"],
+  },
+  {
     key: "kv-cache",
     label: "KV 캐시 (KV Cache)",
     shortKo: "AI가 이미 읽은 대화 내용을 다시 계산하지 않으려고 메모리에 저장해 두는 '대화 메모장'입니다.",

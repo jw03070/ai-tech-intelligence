@@ -229,7 +229,7 @@ export default function AtlasWorkspace() {
   const [clipForm, setClipForm] = useState({ url: "", title: "", notes: "" });
 
   const [topics, setTopics] = useState<TopicSummary[]>([]);
-  const [selectedTopicSlug, setSelectedTopicSlug] = useState("attention-gqa-mla-rope");
+  const [selectedTopicSlug, setSelectedTopicSlug] = useState("dl-neural-net-backpropagation");
   const [selectedLevel, setSelectedLevel] = useState(1);
   const [studyPayload, setStudyPayload] = useState<StudyDocumentPayload | null>(null);
 
@@ -259,7 +259,7 @@ export default function AtlasWorkspace() {
 
   const [catchingUp, setCatchingUp] = useState(false);
   const [enrichingTier2, setEnrichingTier2] = useState(false);
-  const [masteryWaveFilter, setMasteryWaveFilter] = useState<"all" | "1" | "2">("all");
+  const [masteryWaveFilter, setMasteryWaveFilter] = useState<"all" | "0" | "1" | "2">("all");
   const [topicGraph, setTopicGraph] = useState<TopicGraphPayload | null>(null);
   const [showDagGraph, setShowDagGraph] = useState(false);
   const [showCodingLab, setShowCodingLab] = useState(false);
@@ -453,7 +453,7 @@ export default function AtlasWorkspace() {
     });
     listOfflineOutbox().then((o) => setPendingOutboxCount(o.length));
     refreshAllOnline();
-    loadStudy("attention-gqa-mla-rope", 1);
+    loadStudy("dl-neural-net-backpropagation", 1);
   }, [refreshAllOnline, loadStudy]);
 
   const handleSyncCommutePack = async () => {
@@ -964,34 +964,34 @@ export default function AtlasWorkspace() {
                   onClick={() => setTab("study")}
                   className="px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
                 >
-                  24개 전체 교재 →
+                  30개 전체 교재 →
                 </button>
               </div>
               <div className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar gap-3 pb-1 -mx-1 px-1 sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:overflow-visible">
                 {[
                   {
-                    slug: "attention-gqa-mla-rope",
-                    emoji: "🧠",
-                    title: "AI가 긴 글을 기억하는 비법",
-                    desc: "대화 메모장을 90% 압축하는 원리 (MLA)",
+                    slug: "dl-neural-net-backpropagation",
+                    emoji: "⚡",
+                    title: "B1. 신경망과 오차역전파",
+                    desc: "딥러닝이 오차를 거꾸로 추적해 스스로 배우는 원리",
                   },
                   {
-                    slug: "hybrid-agentic-rag-graphrag",
-                    emoji: "📚",
-                    title: "오픈북 AI 검색 (RAG)",
-                    desc: "거짓말 줄이고 최신 자료 찾아 답하기",
+                    slug: "word-embedding-tokenization-basics",
+                    emoji: "🧩",
+                    title: "B2. 토크나이징 & 임베딩",
+                    desc: "BPE·WordPiece·Unigram 분할과 단어 의미 좌표",
                   },
                   {
-                    slug: "quantization-algorithms-fp8-spinquant",
-                    emoji: "⚖️",
-                    title: "거대 AI 1/4 다이어트",
-                    desc: "똑똑함 유지하며 메모리 75% 줄이기",
+                    slug: "rnn-lstm-seq2seq-attention",
+                    emoji: "💡",
+                    title: "B3. Seq2Seq와 어텐션 탄생",
+                    desc: "RNN 한계를 깨뜨린 어텐션의 등장 배경",
                   },
                   {
-                    slug: "indirect-prompt-injection-guardrails",
-                    emoji: "🛡️",
-                    title: "AI 해킹 막는 보안 원칙",
-                    desc: "숨겨진 악성 명령 차단하는 3가지 규칙",
+                    slug: "transformer-architecture-basics",
+                    emoji: "🤖",
+                    title: "B4. 트랜스포머 완전 기초",
+                    desc: "Self-Attention Q·K·V와 BERT vs GPT 구조",
                   },
                 ].map((card) => (
                   <button
@@ -1021,8 +1021,8 @@ export default function AtlasWorkspace() {
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               {[
                 { label: "최신 AI 논문·뉴스", value: dashboard?.counts.radar_items ?? radarItems.length, sub: "자동 수집 · 무료 $0" },
-                { label: "입문+심화 교재", value: dashboard?.counts.study_documents ?? 84, sub: "24토픽 Lv.1 그림 완비" },
-                { label: "복습 퀴즈 문항", value: dashboard?.counts.questions ?? 134, sub: "객관식·단답·구술" },
+                { label: "입문+심화 교재", value: dashboard?.counts.study_documents ?? 96, sub: "Basic 포함 30토픽 완비" },
+                { label: "복습 퀴즈 문항", value: dashboard?.counts.questions ?? 158, sub: "객관식·단답·구술" },
                 { label: "대기 수정안", value: dashboard?.counts.pending_class_b_drafts ?? pendingDrafts.length, sub: "1-Click 검토 반영" },
               ].map((stat) => (
                 <div
@@ -1077,13 +1077,13 @@ export default function AtlasWorkspace() {
               <div className="space-y-4">
                 <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-3">
-                    인기 핵심 주제 (쉬운 Lv.1부터)
+                    인기 핵심 주제 (기초 → Core)
                   </h3>
                   <div className="space-y-2">
                     {[
-                      { slug: "attention-gqa-mla-rope", title: "AI가 긴 글을 기억하는 비법 (MLA·RoPE)", tag: "핵심 원리" },
+                      { slug: "transformer-scaling-laws-basics", title: "B6. 트랜스포머 스케일링 법칙 (Kaplan·Chinchilla)", tag: "LLM Basic" },
+                      { slug: "attention-gqa-mla-rope", title: "AI가 긴 글을 기억하는 비법 (MLA·RoPE)", tag: "LLM Core" },
                       { slug: "hybrid-agentic-rag-graphrag", title: "최신 자료 찾아 답하는 AI (RAG)", tag: "실무 활용" },
-                      { slug: "kv-cache-flash-paged-attention", title: "AI 속도를 3배 높이는 마법 (FlashAttention)", tag: "속도·시스템" },
                     ].map((f) => (
                       <button
                         key={f.slug}
@@ -1144,7 +1144,7 @@ export default function AtlasWorkspace() {
                     <div className="flex items-center gap-2">
                       <GitBranch className="w-4 h-4 text-emerald-400" />
                       <h2 className="text-sm font-bold">
-                        24-Topic LLM 풀스택 선수지식 DAG ({topicGraph.summary.topics_with_docs}/
+                        30-Topic LLM 풀스택 선수지식 DAG ({topicGraph.summary.topics_with_docs}/
                         {topicGraph.summary.total_topics} 토픽 완비 · {topicGraph.summary.total_relations}개 관계)
                       </h2>
                     </div>
@@ -2108,17 +2108,18 @@ export default function AtlasWorkspace() {
             <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <div>
-                  <h2 className="text-sm font-bold">7단계 결정론적 숙련도 현황 (전체 24토픽 · Mastery State Machine v1)</h2>
+                  <h2 className="text-sm font-bold">7단계 결정론적 숙련도 현황 (전체 {topics.length}토픽 · Basic → Core → Apps)</h2>
                   <p className="text-xs text-zinc-500">
                     열람만으로는 &apos;학습 중&apos;까지만 기록되며, 각 난이도 평가(80%+) 또는 Lv.4 코딩 챌린지 통과 시 승급됩니다.
                   </p>
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1">
                   {(
                     [
                       ["all", `전체 (${topics.length})`],
-                      ["1", "Wave 1 (9)"],
-                      ["2", "Wave 2 (15)"],
+                      ["0", "LLM Basic (6)"],
+                      ["1", "Core/Apps 핵심 (9)"],
+                      ["2", "심화 확장 (15)"],
                     ] as const
                   ).map(([val, label]) => (
                     <button

@@ -59,12 +59,12 @@ from workers.seeds.loader import seed_wave1_curriculum
 def seeded_db(tmp_path: Path) -> Path:
     db_file = tmp_path / "test_platform.db"
     counts = init_and_seed(db_file)
-    assert counts["topics"] == 24
-    assert counts["relations"] == 24
+    assert counts["topics"] == 30
+    assert counts["relations"] == 33
     assert counts["sources"] == 6
     all_seed = seed_wave1_curriculum(db_file)
-    assert all_seed["documents_loaded"] >= 84
-    assert all_seed["questions_loaded"] >= 134
+    assert all_seed["documents_loaded"] >= 96
+    assert all_seed["questions_loaded"] >= 158
     return db_file
 
 
@@ -458,7 +458,11 @@ async def test_mcp_10_tools_and_fastapi_routes(seeded_db: Path) -> None:
     assert client.get("/api/v1/health").json()["hard_cost_cap_usd"] == 0.0
     assert client.get("/api/v1/dashboard").status_code == 200
     topics_resp = client.get("/api/v1/topics").json()
-    assert len(topics_resp["topics"]) == 24
+    assert len(topics_resp["topics"]) == 30
+    assert topics_resp["topics"][0]["domain_code"] == "LLM_Basic"
+    basic_study = client.get("/api/v1/study/dl-neural-net-backpropagation?level=1").json()
+    assert basic_study["document"]["level"] == 1
+    assert len(basic_study["recommended_videos"]) >= 4
     study_resp = client.get("/api/v1/study/kv-cache-flash-paged-attention?level=3").json()
     assert study_resp["document"]["gates_passed"] == 1
     assert len(study_resp["recommended_videos"]) >= 2
@@ -477,19 +481,19 @@ def test_phase7_all_24_topics_wave1_and_wave2_complete(seeded_db: Path) -> None:
         total_q = conn.execute("SELECT COUNT(*) AS c FROM questions WHERE approval_status = 'approved'").fetchone()["c"]
 
         lv1_count = conn.execute("SELECT COUNT(*) AS c FROM study_documents WHERE level = 1").fetchone()["c"]
-        assert total_topics == 24
-        assert covered == 24
-        assert lv1_count == 24
-        assert total_docs == 84
+        assert total_topics == 30
+        assert covered == 30
+        assert lv1_count == 30
+        assert total_docs == 96
         assert failed_docs == 0
-        assert total_q >= 134
+        assert total_q >= 158
 
     app = create_app(db_path=seeded_db, enable_lifespan=False)
     client = TestClient(app)
     graph = client.get("/api/v1/topics/graph").json()
-    assert graph["summary"]["total_topics"] == 24
-    assert graph["summary"]["topics_with_docs"] == 24
-    assert graph["summary"]["total_relations"] >= 20
+    assert graph["summary"]["total_topics"] == 30
+    assert graph["summary"]["topics_with_docs"] == 30
+    assert graph["summary"]["total_relations"] >= 30
     assert "flowchart LR" in graph["mermaid"]
 
 

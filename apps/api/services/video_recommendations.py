@@ -53,6 +53,72 @@ def _ko_search(query: str, label: str, why_ko: str) -> VideoRecommendation:
     )
 
 
+# Verified LLM Basic foundational videos (3Blue1Brown Ch.1-4, StatQuest, Illustrated Transformer)
+VID_3B1B_NN = _v(
+    "aircAruvnKk",
+    "신경망이란 무엇인가? 직관적 시각화 (3Blue1Brown Ch.1)",
+    "3Blue1Brown",
+    "en_sub",
+    "입문 추천",
+    "가중치·뉴런·층이 어떻게 패턴을 인식하는지 전 세계에서 가장 유명한 애니메이션으로 보여 줍니다.",
+)
+VID_3B1B_GD = _v(
+    "IHZwWFHWa-w",
+    "경사하강법: 신경망이 스스로 학습하는 법 (3Blue1Brown Ch.2)",
+    "3Blue1Brown",
+    "en_sub",
+    "입문 추천",
+    "손실 함수의 가장 낮은 골짜기를 찾아 내려가는 경사하강법 직관을 완벽히 시각화합니다.",
+)
+VID_3B1B_BP = _v(
+    "Ilg3gGewQ5U",
+    "오차역전파(Backpropagation) 직관적 완전 이해 (3Blue1Brown Ch.3)",
+    "3Blue1Brown",
+    "en_sub",
+    "시각 해설",
+    "오차가 뒤에서 앞으로 전파되며 수억 개 가중치를 동시에 수정하는 원리를 그림으로 풀어냅니다.",
+)
+VID_3B1B_BP_CALC = _v(
+    "tIeHLnjs5U8",
+    "오차역전파 미분과 연쇄 법칙(Chain Rule) 핵심 정리 (Ch.4)",
+    "3Blue1Brown",
+    "en_sub",
+    "심화 강의",
+    "연쇄 법칙이 실제 코드·수식에서 어떻게 기울기를 계산하는지 깔끔하게 유도합니다.",
+)
+VID_STATQUEST_RNN = _v(
+    "AsNTP8Kwu80",
+    "순환 신경망(RNN) 쉽게 이해하기 (StatQuest)",
+    "StatQuest with Josh Starmer",
+    "en_sub",
+    "입문 추천",
+    "RNN이 단어를 순서대로 읽는 방식과 긴 문장에서 기울기 소실이 생기는 이유를 쉽게 설명합니다.",
+)
+VID_STATQUEST_SEQ2SEQ = _v(
+    "L8HKweZIOmg",
+    "Seq2Seq 인코더-디코더 번역기 원리 (StatQuest)",
+    "StatQuest with Josh Starmer",
+    "en_sub",
+    "입문 추천",
+    "문장을 인코더가 압축해 디코더로 넘기는 Seq2Seq 구조와 정보 병목을 한눈에 이해할 수 있습니다.",
+)
+VID_STATQUEST_ATTN = _v(
+    "PSs6nxngL6k",
+    "신경망 어텐션(Attention)의 탄생과 원리 (StatQuest)",
+    "StatQuest with Josh Starmer",
+    "en_sub",
+    "시각 해설",
+    "Seq2Seq의 한계를 어텐션이 어떻게 깨뜨렸는지 그림 예시로 단계별 해설합니다.",
+)
+VID_ILLUSTRATED_TR = _v(
+    "4Bdc55j80l8",
+    "그림으로 배우는 트랜스포머 단계별 가이드 (Illustrated Transformer)",
+    "The AI Hacker",
+    "en_sub",
+    "시각 해설",
+    "Q·K·V, Multi-Head, Positional Encoding, Residual까지 트랜스포머 전 과정을 그림으로 따라갑니다.",
+)
+
 # Shared verified flagship videos reused where directly relevant
 VID_3B1B_GPT = _v(
     "wjZofJX0v4M",
@@ -265,6 +331,42 @@ VID_FSDP2_PYTORCH = _v(
 
 
 TOPIC_VIDEOS: dict[str, list[VideoRecommendation]] = {
+    # ==================== LLM BASIC (B1~B6) ====================
+    "dl-neural-net-backpropagation": [
+        VID_3B1B_NN,
+        VID_3B1B_GD,
+        VID_3B1B_BP,
+        VID_3B1B_BP_CALC,
+        _ko_search("딥러닝 오차역전파 경사하강법 쉬운 설명", "오차역전파 · 경사하강법 기초", "한국어로 신경망과 오차역전파 입문 강의를 찾아봅니다."),
+    ],
+    "word-embedding-tokenization-basics": [
+        VID_KARPATHY_TOK,
+        VID_3B1B_GPT,
+        _ko_search("BPE WordPiece Unigram 토크나이징 Word2Vec 임베딩 쉬운 설명", "BPE·WordPiece 토크나이징 & 임베딩", "한국어로 서브워드 토크나이징 3종과 단어 임베딩 강의를 찾아봅니다."),
+    ],
+    "rnn-lstm-seq2seq-attention": [
+        VID_STATQUEST_RNN,
+        VID_STATQUEST_SEQ2SEQ,
+        VID_STATQUEST_ATTN,
+        _ko_search("RNN LSTM Seq2Seq 어텐션 쉬운 설명 한국어", "RNN · Seq2Seq · Attention 탄생", "한국어로 순환 신경망에서 어텐션 탄생까지의 흐름을 찾아봅니다."),
+    ],
+    "transformer-architecture-basics": [
+        VID_KO_TRANSFORMER,
+        VID_3B1B_GPT,
+        VID_3B1B_ATTN,
+        VID_ILLUSTRATED_TR,
+    ],
+    "llm-training-objective-softmax-perplexity": [
+        VID_KARPATHY_DEEP,
+        VID_3B1B_GPT,
+        _ko_search("LLM 다음 토큰 예측 Cross Entropy Perplexity Causal Mask 쉬운 설명", "다음 토큰 예측 · Perplexity", "한국어로 언어 모델 학습 목표와 혼란도(Perplexity) 해설을 찾습니다."),
+    ],
+    "transformer-scaling-laws-basics": [
+        VID_KARPATHY_INTRO,
+        VID_KARPATHY_DEEP,
+        _ko_search("LLM 스케일링 법칙 Scaling Laws 친칠라 Chinchilla 쉬운 설명", "트랜스포머 스케일링 법칙 (Kaplan·Chinchilla)", "한국어로 스케일링 법칙과 추론 시점 스케일링 해설을 찾아봅니다."),
+    ],
+    # ==================== WAVE 1 & WAVE 2 ====================
     "attention-gqa-mla-rope": [
         VID_3B1B_ATTN,
         VID_UMAR_LLAMA,
