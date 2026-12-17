@@ -1,10 +1,25 @@
 {
-  "name": "AI Tech Atlas — LLM Research Radar & Voice Tutor",
-  "short_name": "AI Tech Atlas",
-  "description": "Personal AI/LLM Research Radar, High-Density Living Encyclopedia & Offline Commute Voice Tutor",
+  "name": "AI Tech Atlas",
+  "short_name": "AI Atlas",
+  "description": "모바일 AI · LLM 기초부터 최신 연구까지 한눈에 배우는 웹앱",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#09090b",
   "theme_color": "#09090b",
-  "orientation": "any"
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
 }

@@ -7,6 +7,7 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   ClipboardCheck,
   Code2,
@@ -38,6 +39,7 @@ import {
   Youtube,
 } from "lucide-react";
 
+import AddToHomeScreenButton from "@/components/AddToHomeScreenButton";
 import CommuteAudioBar, { type AudioTrackItem } from "@/components/CommuteAudioBar";
 import MarkdownRenderer from "@/components/MarkdownRenderer";
 import { AI_GLOSSARY } from "@/lib/glossary";
@@ -207,12 +209,47 @@ interface TopicGraphPayload {
 }
 
 const LEVEL_LABELS_KO: Record<number, string> = {
-  1: "Lv.1 쉬운 그림·비유",
-  2: "Lv.2 핵심 개념",
-  3: "Lv.3 심화(수식·코드)",
-  4: "Lv.4 실전 설계",
-  5: "Lv.5 연구·논문",
+  1: "Lv.1 그림",
+  2: "Lv.2 개념",
+  3: "Lv.3 심화",
+  4: "Lv.4 실전",
+  5: "Lv.5 연구",
 };
+
+const HOME_SECTORS = [
+  {
+    id: "LLM_Basic",
+    emoji: "⚡",
+    title: "LLM Basic",
+    sub: "역전파 · Seq2Seq · 기초",
+    codes: ["LLM_Basic", "Foundations"],
+    accent: "from-amber-500/15 to-orange-500/10 border-amber-500/35",
+  },
+  {
+    id: "LLM_Core",
+    emoji: "🧠",
+    title: "LLM Core",
+    sub: "MLA · GRPO · LoRA",
+    codes: ["LLM_Core"],
+    accent: "from-emerald-500/15 to-teal-500/10 border-emerald-500/35",
+  },
+  {
+    id: "LLM_Applications",
+    emoji: "🛠️",
+    title: "LLM Apps",
+    sub: "RAG · 에이전트 · MCP",
+    codes: ["LLM_Applications"],
+    accent: "from-sky-500/15 to-blue-500/10 border-sky-500/35",
+  },
+  {
+    id: "AI_Systems",
+    emoji: "⚙️",
+    title: "AI Systems",
+    sub: "GPU · Flash · vLLM",
+    codes: ["AI_Systems", "AI_Hardware"],
+    accent: "from-violet-500/15 to-purple-500/10 border-violet-500/35",
+  },
+] as const;
 
 export default function AtlasWorkspace() {
   const [tab, setTab] = useState<TabId>("home");
@@ -270,6 +307,8 @@ export default function AtlasWorkspace() {
   const [mobileTopicSearch, setMobileTopicSearch] = useState("");
   const [mobileBriefingExpanded, setMobileBriefingExpanded] = useState(false);
   const [mobileStudyExtrasOpen, setMobileStudyExtrasOpen] = useState(false);
+  const [homeSectorId, setHomeSectorId] = useState<string>("LLM_Basic");
+  const [homeQuickSearch, setHomeQuickSearch] = useState("");
 
   // Sandboxed Coding Challenge Lab State (Phase 7)
   const [challenges, setChallenges] = useState<CodingChallengeItem[]>([]);
@@ -801,6 +840,37 @@ export default function AtlasWorkspace() {
     return groups;
   }, [topics]);
 
+  const activeHomeSector = useMemo(
+    () => HOME_SECTORS.find((s) => s.id === homeSectorId) || HOME_SECTORS[0],
+    [homeSectorId],
+  );
+
+  const sectorTopics = useMemo(() => {
+    const codes: readonly string[] = activeHomeSector.codes;
+    return topics.filter((t) => codes.includes(t.domain_code));
+  }, [topics, activeHomeSector]);
+
+  const homeSearchResults = useMemo(() => {
+    const q = homeQuickSearch.trim().toLowerCase();
+    if (!q) return null;
+    const matchedTopics = topics
+      .filter(
+        (t) =>
+          t.name_ko.toLowerCase().includes(q) ||
+          t.name_en.toLowerCase().includes(q) ||
+          t.slug.toLowerCase().includes(q) ||
+          t.module_code.toLowerCase().includes(q),
+      )
+      .slice(0, 8);
+    const matchedGlossary = AI_GLOSSARY.filter(
+      (g) =>
+        g.label.toLowerCase().includes(q) ||
+        g.shortKo.toLowerCase().includes(q) ||
+        g.aliases.some((a) => a.toLowerCase().includes(q)),
+    ).slice(0, 5);
+    return { matchedTopics, matchedGlossary };
+  }, [homeQuickSearch, topics]);
+
   const oneTapPrompt =
     commutePack?.briefing.one_tap_voice_prompt ||
     insights.latest_daily?.one_tap_voice_prompt ||
@@ -821,8 +891,8 @@ export default function AtlasWorkspace() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col pb-24 lg:pb-8">
-      {/* Persistent Commute Audio Mini-Player */}
+    <div className="min-h-screen flex flex-col pb-36 lg:pb-8">
+      {/* Persistent Commute Audio Mini-Player (Bottom Mini-Bar on Mobile, Top on Desktop) */}
       <CommuteAudioBar
         tracks={audioTracks}
         activeIndex={activeTrackIdx}
@@ -836,25 +906,19 @@ export default function AtlasWorkspace() {
         autoPlaySignal={audioAutoPlaySignal}
       />
 
-      {/* Desktop Top Navigation Header */}
-      <header className="border-b border-zinc-200 dark:border-zinc-800/80 bg-stone-50/80 dark:bg-zinc-950/80">
-        <div className="max-w-[1600px] mx-auto px-4 py-3 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-zinc-950 font-bold text-sm">
-              AT
+      {/* Clean Minimal Sticky Top App Header */}
+      <header className="sticky top-0 lg:static z-20 border-b border-zinc-200 dark:border-zinc-800/80 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md">
+        <div className="max-w-[1600px] mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setTab("home")}
+            className="flex items-center gap-2 text-left"
+          >
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-zinc-950 font-black text-sm shadow-sm">
+              A
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold tracking-tight">AI Tech Atlas</h1>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                  $0.00 Cap
-                </span>
-              </div>
-              <p className="text-[11px] text-zinc-500 hidden sm:block">
-                Living LLM Encyclopedia · Research Radar · Dual-Mode Voice Tutor
-              </p>
-            </div>
-          </div>
+            <span className="text-base font-extrabold tracking-tight">AI Atlas</span>
+          </button>
 
           <nav className="hidden lg:flex items-center gap-1">
             {(
@@ -889,6 +953,7 @@ export default function AtlasWorkspace() {
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
+            <AddToHomeScreenButton variant="header" onToast={showToast} />
             <button
               type="button"
               onClick={cycleFontScale}
@@ -902,10 +967,11 @@ export default function AtlasWorkspace() {
             <button
               type="button"
               onClick={() => setGlossaryOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500/25"
+              aria-label="쉬운 용어 사전"
+              className="inline-flex items-center gap-1 px-2.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold bg-zinc-100 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/50"
             >
-              <BookMarked className="w-4 h-4" />
-              <span>용어 사전</span>
+              <BookMarked className="w-4 h-4 text-emerald-500" />
+              <span className="hidden sm:inline">용어</span>
             </button>
             <button
               type="button"
@@ -938,355 +1004,410 @@ export default function AtlasWorkspace() {
       </header>
 
       {toast && (
-        <div className="fixed bottom-20 lg:bottom-6 right-4 z-50 max-w-md px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-medium shadow-xl">
+        <div className="fixed bottom-32 lg:bottom-6 right-4 z-50 max-w-md px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-medium shadow-xl">
           {toast}
         </div>
       )}
 
       {/* Main Content Container */}
-      <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 py-5">
-        {/* ================= HOME & BRIEFING TAB ================= */}
+      <main className="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-4 py-4">
+        {/* ================= HOME WIKI HUB (Minimal Icon-Tile + 1-Line List UI) ================= */}
         {tab === "home" && (
-          <div className="space-y-6">
-            {/* Beginner-First 1-Minute Visual Start Hero (Horizontal Snap Carousel on Mobile) */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-emerald-500/15 via-sky-500/10 to-indigo-500/10 border border-emerald-500/35 space-y-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-base sm:text-lg font-bold leading-snug">
-                    👋 1분 그림·비유로 시작하는 AI 핵심 입문
-                  </h2>
-                  <p className="text-sm text-zinc-600 dark:text-zinc-300 mt-1 leading-relaxed">
-                    카드를 옆으로 밀어 골라 보세요. 쉬운 비유로 먼저 읽고 원할 때만 심화를 펼칩니다.
-                  </p>
-                </div>
+          <div className="max-w-3xl mx-auto space-y-4">
+            {/* 1. Instant Wiki Search Bar */}
+            <div className="relative">
+              <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={homeQuickSearch}
+                onChange={(e) => setHomeQuickSearch(e.target.value)}
+                placeholder="토픽 · AI 용어 검색 (예: 역전파, BPE, RAG, LoRA...)"
+                className="w-full h-12 pl-10 pr-10 rounded-2xl text-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 focus:outline-none focus:border-emerald-500 shadow-sm"
+              />
+              {homeQuickSearch && (
                 <button
                   type="button"
-                  onClick={() => setTab("study")}
-                  className="px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
+                  onClick={() => setHomeQuickSearch("")}
+                  aria-label="검색어 지우기"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 >
-                  30개 전체 교재 →
+                  <X className="w-4 h-4" />
                 </button>
-              </div>
-              <div className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar gap-3 pb-1 -mx-1 px-1 sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:overflow-visible">
-                {[
-                  {
-                    slug: "dl-neural-net-backpropagation",
-                    emoji: "⚡",
-                    title: "B1. 신경망과 오차역전파",
-                    desc: "딥러닝이 오차를 거꾸로 추적해 스스로 배우는 원리",
-                  },
-                  {
-                    slug: "word-embedding-tokenization-basics",
-                    emoji: "🧩",
-                    title: "B2. 토크나이징 & 임베딩",
-                    desc: "BPE·WordPiece·Unigram 분할과 단어 의미 좌표",
-                  },
-                  {
-                    slug: "rnn-lstm-seq2seq-attention",
-                    emoji: "💡",
-                    title: "B3. Seq2Seq와 어텐션 탄생",
-                    desc: "RNN 한계를 깨뜨린 어텐션의 등장 배경",
-                  },
-                  {
-                    slug: "transformer-architecture-basics",
-                    emoji: "🤖",
-                    title: "B4. 트랜스포머 완전 기초",
-                    desc: "Self-Attention Q·K·V와 BERT vs GPT 구조",
-                  },
-                ].map((card) => (
-                  <button
-                    key={card.slug}
-                    type="button"
-                    onClick={() => {
-                      setSelectedTopicSlug(card.slug);
-                      setSelectedLevel(1);
-                      loadStudy(card.slug, 1);
-                      setTab("study");
-                    }}
-                    className="snap-start shrink-0 w-[78vw] max-w-[300px] sm:w-auto sm:max-w-none text-left p-4 rounded-2xl bg-white/95 dark:bg-zinc-950/90 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500 transition-all shadow-sm"
-                  >
-                    <div className="text-2xl mb-1.5">{card.emoji}</div>
-                    <div className="text-[15px] font-bold leading-snug">{card.title}</div>
-                    <div className="text-sm text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
-                      {card.desc}
-                    </div>
-                    <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-3">
-                      Lv.1 그림 가이드 열기 →
-                    </div>
-                  </button>
-                ))}
-              </div>
+              )}
             </div>
 
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              {[
-                { label: "최신 AI 논문·뉴스", value: dashboard?.counts.radar_items ?? radarItems.length, sub: "자동 수집 · 무료 $0" },
-                { label: "입문+심화 교재", value: dashboard?.counts.study_documents ?? 96, sub: "Basic 포함 30토픽 완비" },
-                { label: "복습 퀴즈 문항", value: dashboard?.counts.questions ?? 158, sub: "객관식·단답·구술" },
-                { label: "대기 수정안", value: dashboard?.counts.pending_class_b_drafts ?? pendingDrafts.length, sub: "1-Click 검토 반영" },
-              ].map((stat) => (
-                <div
-                  key={stat.label}
-                  className="p-4 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800"
-                >
-                  <div className="text-xs sm:text-sm text-zinc-500">{stat.label}</div>
-                  <div className="text-2xl font-bold mt-1 font-mono">{stat.value}</div>
-                  <div className="text-xs text-emerald-600 dark:text-emerald-400 mt-1">{stat.sub}</div>
-                </div>
-              ))}
-            </div>
-
-            <div className="grid lg:grid-cols-3 gap-5">
-              {/* Daily Briefing Main Column (Compact Expandable on Mobile) */}
-              <div className="lg:col-span-2 p-4 sm:p-5 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <h2 className="text-base font-bold">오늘의 AI 핵심 브리핑</h2>
+            {/* Instant Search Results (shown only while searching) */}
+            {homeSearchResults ? (
+              <div className="space-y-3">
+                <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                  <div className="px-3.5 py-2 text-xs font-bold text-zinc-500 border-b border-zinc-100 dark:border-zinc-800">
+                    학습 토픽 ({homeSearchResults.matchedTopics.length})
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setTab("radar")}
-                    className="text-xs font-semibold text-emerald-500 hover:underline shrink-0"
-                  >
-                    전체 뉴스 →
-                  </button>
-                </div>
-                <div className={!mobileBriefingExpanded ? "max-h-[260px] lg:max-h-none overflow-hidden relative" : ""}>
-                  <MarkdownRenderer
-                    content={
-                      insights.latest_daily?.body_markdown ||
-                      commutePack?.briefing.body_markdown ||
-                      "브리핑 데이터를 불러오는 중입니다..."
-                    }
-                  />
-                  {!mobileBriefingExpanded && (
-                    <div className="lg:hidden absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-white dark:from-zinc-900 to-transparent pointer-events-none" />
+                  {homeSearchResults.matchedTopics.length === 0 ? (
+                    <div className="px-4 py-4 text-xs text-zinc-500">일치하는 토픽이 없습니다.</div>
+                  ) : (
+                    <div className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
+                      {homeSearchResults.matchedTopics.map((t) => (
+                        <button
+                          key={t.slug}
+                          type="button"
+                          onClick={() => {
+                            setSelectedTopicSlug(t.slug);
+                            setSelectedLevel(1);
+                            loadStudy(t.slug, 1);
+                            setHomeQuickSearch("");
+                            setTab("study");
+                          }}
+                          className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+                        >
+                          <div className="min-w-0 flex items-center gap-2">
+                            <span className="shrink-0 text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+                              {t.module_code}
+                            </span>
+                            <span className="text-sm font-semibold truncate">{t.name_ko}</span>
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-zinc-400 shrink-0" />
+                        </button>
+                      ))}
+                    </div>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setMobileBriefingExpanded((v) => !v)}
-                  className="lg:hidden mt-3 w-full min-h-[44px] rounded-xl text-sm font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-emerald-500/20"
-                >
-                  {mobileBriefingExpanded ? "브리핑 접기 ▲" : "오늘 브리핑 전체 펼쳐 읽기 ▼"}
-                </button>
-              </div>
 
-              {/* Right Column: Flagship Study Jump & Due Reviews */}
-              <div className="space-y-4">
-                <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-3">
-                    인기 핵심 주제 (기초 → Core)
-                  </h3>
-                  <div className="space-y-2">
-                    {[
-                      { slug: "transformer-scaling-laws-basics", title: "B6. 트랜스포머 스케일링 법칙 (Kaplan·Chinchilla)", tag: "LLM Basic" },
-                      { slug: "attention-gqa-mla-rope", title: "AI가 긴 글을 기억하는 비법 (MLA·RoPE)", tag: "LLM Core" },
-                      { slug: "hybrid-agentic-rag-graphrag", title: "최신 자료 찾아 답하는 AI (RAG)", tag: "실무 활용" },
-                    ].map((f) => (
+                {homeSearchResults.matchedGlossary.length > 0 && (
+                  <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                    <div className="px-3.5 py-2 text-xs font-bold text-zinc-500 border-b border-zinc-100 dark:border-zinc-800">
+                      쉬운 용어 ({homeSearchResults.matchedGlossary.length})
+                    </div>
+                    <div className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
+                      {homeSearchResults.matchedGlossary.map((g) => (
+                        <div key={g.key} className="px-3.5 py-2.5 space-y-0.5">
+                          <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{g.label}</div>
+                          <div className="text-xs text-zinc-600 dark:text-zinc-300">{g.shortKo}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
+                {/* 2. Clean 2x3 Mobile Wiki Icon Tile Grid */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {HOME_SECTORS.map((sec) => {
+                    const secCodes: readonly string[] = sec.codes;
+                    const count = topics.filter((t) => secCodes.includes(t.domain_code)).length;
+                    const active = homeSectorId === sec.id;
+                    return (
                       <button
-                        key={f.slug}
+                        key={sec.id}
+                        type="button"
+                        onClick={() => setHomeSectorId(sec.id)}
+                        className={`p-3.5 rounded-2xl border text-left flex flex-col justify-between min-h-[104px] transition-all active:scale-[0.98] ${
+                          active
+                            ? `bg-gradient-to-br ${sec.accent} ring-2 ring-emerald-500/70 shadow-sm`
+                            : "bg-white dark:bg-zinc-900/80 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-700"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-2xl leading-none">{sec.emoji}</span>
+                          <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
+                            {count}
+                          </span>
+                        </div>
+                        <div className="mt-2">
+                          <div className="text-[15px] font-extrabold leading-snug">{sec.title}</div>
+                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                            {sec.sub}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+
+                  {/* Briefing Quick Tile */}
+                  <button
+                    type="button"
+                    onClick={() => setMobileBriefingExpanded((v) => !v)}
+                    className={`p-3.5 rounded-2xl border text-left flex flex-col justify-between min-h-[104px] transition-all active:scale-[0.98] ${
+                      mobileBriefingExpanded
+                        ? "bg-gradient-to-br from-rose-500/15 to-amber-500/10 border-rose-500/40 ring-2 ring-rose-500/50"
+                        : "bg-white dark:bg-zinc-900/80 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-700"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-2xl leading-none">📰</span>
+                      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
+                        {dashboard?.counts.radar_items ?? radarItems.length}
+                      </span>
+                    </div>
+                    <div className="mt-2">
+                      <div className="text-[15px] font-extrabold leading-snug">오늘 브리핑</div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                        {mobileBriefingExpanded ? "펼쳐짐 ▲" : "AI 뉴스 요약"}
+                      </div>
+                    </div>
+                  </button>
+
+                  {/* 1-Tap Add to Home Screen Tile */}
+                  <AddToHomeScreenButton variant="tile" onToast={showToast} />
+                </div>
+
+                {/* Expandable Daily Briefing Card (Only visible when tapped!) */}
+                {mobileBriefingExpanded && (
+                  <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-rose-500/30 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <h2 className="text-sm font-bold">오늘의 AI 핵심 브리핑</h2>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setTab("radar")}
+                          className="text-xs font-bold text-emerald-500"
+                        >
+                          뉴스 →
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMobileBriefingExpanded(false)}
+                          className="p-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                    <MarkdownRenderer
+                      content={
+                        insights.latest_daily?.body_markdown ||
+                        commutePack?.briefing.body_markdown ||
+                        "브리핑을 불러오는 중입니다..."
+                      }
+                    />
+                  </div>
+                )}
+
+                {/* 3. Selected Sector Clean 1-Line Wiki Index */}
+                <div className="rounded-2xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-sm">
+                  <div className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="text-base">{activeHomeSector.emoji}</span>
+                      <h2 className="text-sm font-extrabold">
+                        {activeHomeSector.title}
+                      </h2>
+                      <span className="text-xs font-mono text-zinc-400">({sectorTopics.length})</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (sectorTopics[0]) {
+                          setSelectedTopicSlug(sectorTopics[0].slug);
+                          setSelectedLevel(1);
+                          loadStudy(sectorTopics[0].slug, 1);
+                        }
+                        setTab("study");
+                      }}
+                      className="text-xs font-bold text-emerald-600 dark:text-emerald-400"
+                    >
+                      바로 학습 →
+                    </button>
+                  </div>
+
+                  <div className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
+                    {sectorTopics.map((t) => (
+                      <button
+                        key={t.slug}
                         type="button"
                         onClick={() => {
-                          setSelectedTopicSlug(f.slug);
-                          setSelectedLevel(1);
-                          loadStudy(f.slug, 1);
+                          setSelectedTopicSlug(t.slug);
+                          const bestLv = t.available_levels.includes(1)
+                            ? 1
+                            : t.available_levels[0] || 1;
+                          setSelectedLevel(bestLv);
+                          loadStudy(t.slug, bestLv);
                           setTab("study");
+                          window.scrollTo({ top: 0, behavior: "smooth" });
                         }}
-                        className="w-full text-left p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/60 transition-colors"
+                        className="w-full px-3.5 py-3 min-h-[52px] flex items-center justify-between gap-2.5 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/50 active:bg-emerald-500/10 transition-colors"
                       >
-                        <div className="text-[10px] font-mono text-emerald-500">{f.tag} · Lv.1 그림 → Lv.5</div>
-                        <div className="text-xs font-semibold mt-0.5">{f.title}</div>
+                        <div className="min-w-0 flex items-center gap-2.5">
+                          <span className="shrink-0 w-8 text-center text-[11px] font-mono font-bold py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-emerald-600 dark:text-emerald-300">
+                            {t.module_code}
+                          </span>
+                          <span className="text-[14px] font-semibold leading-snug line-clamp-1">
+                            {t.name_ko}
+                          </span>
+                        </div>
+                        <div className="shrink-0 flex items-center gap-1.5">
+                          {t.mastery_state !== "unstarted" && (
+                            <span
+                              className={`text-[10px] px-1.5 py-0.5 rounded-full border ${
+                                MASTERY_BADGE_STYLES[t.mastery_state] || MASTERY_BADGE_STYLES.unstarted
+                              }`}
+                            >
+                              {t.mastery_state_ko}
+                            </span>
+                          )}
+                          <ChevronRight className="w-4 h-4 text-zinc-400" />
+                        </div>
                       </button>
                     ))}
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-2">
-                    오늘의 복습 & 구술 점검
-                  </h3>
-                  {dashboard?.due_reviews && dashboard.due_reviews.length > 0 ? (
-                    <div className="space-y-2">
-                      {dashboard.due_reviews.map((r) => (
-                        <div
-                          key={r.id}
-                          className="flex items-center justify-between p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs"
-                        >
-                          <div>
-                            <div className="font-medium">{r.topic_name_ko}</div>
-                            <div className="text-[10px] text-amber-400">{r.trigger_reason}</div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleStartQuiz(r.topic_slug, 2)}
-                            className="px-2.5 py-1 rounded-md bg-amber-500 text-zinc-950 font-semibold text-[11px]"
-                          >
-                            복습
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="text-xs text-zinc-500 py-2">
-                      예정된 지연 복습이 없습니다. Wave 1 토픽의 Lv.2 퀴즈나 Lv.3 구술시험을 시작해 숙련도를 올려보세요!
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-            {/* 24-Topic Prerequisite & Mastery DAG Visualization */}
-            {topicGraph && (
-              <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <GitBranch className="w-4 h-4 text-emerald-400" />
-                      <h2 className="text-sm font-bold">
-                        30-Topic LLM 풀스택 선수지식 DAG ({topicGraph.summary.topics_with_docs}/
-                        {topicGraph.summary.total_topics} 토픽 완비 · {topicGraph.summary.total_relations}개 관계)
-                      </h2>
-                    </div>
-                    <p className="text-[11px] text-zinc-500 mt-0.5">
-                      실선(--&gt;)은 필수 선수지식, 점선(-.-&gt;)은 진화·병목 해소 연결입니다. 숙련도 승급 시 노드 색상이 실시간 갱신됩니다.
-                    </p>
-                  </div>
+                {/* 4. Compact 1-Line Due Review Banner (only if due items exist) */}
+                {dashboard?.due_reviews && dashboard.due_reviews.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => setShowDagGraph((v) => !v)}
-                    className="px-2.5 py-1 rounded-lg text-xs bg-zinc-100 dark:bg-zinc-800 hover:bg-emerald-500/20"
+                    onClick={() => handleStartQuiz(dashboard.due_reviews[0].topic_slug, 2)}
+                    className="w-full px-4 py-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between text-left"
                   >
-                    {showDagGraph ? "그래프 접기" : "DAG 펼치기"}
+                    <span className="text-xs font-bold text-amber-600 dark:text-amber-300">
+                      ⏰ 오늘 복습 {dashboard.due_reviews.length}건 · {dashboard.due_reviews[0].topic_name_ko}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-amber-500 shrink-0" />
                   </button>
-                </div>
-                {showDagGraph && (
-                  <div className="overflow-x-auto">
-                    <MarkdownRenderer content={`\`\`\`mermaid\n${topicGraph.mermaid}\n\`\`\``} />
+                )}
+
+                {/* 5. Compact Collapsible 30-Topic Map (1-Line when collapsed) */}
+                {topicGraph && (
+                  <div className="rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setShowDagGraph((v) => !v)}
+                      className="w-full px-4 py-3 flex items-center justify-between text-left"
+                    >
+                      <span className="inline-flex items-center gap-2 text-xs font-bold">
+                        <GitBranch className="w-4 h-4 text-emerald-500" />
+                        전체 학습 지도 ({topicGraph.summary.total_topics}토픽)
+                      </span>
+                      {showDagGraph ? (
+                        <ChevronUp className="w-4 h-4 text-zinc-400" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-zinc-400" />
+                      )}
+                    </button>
+                    {showDagGraph && (
+                      <div className="px-3 pb-4 border-t border-zinc-100 dark:border-zinc-800 pt-3">
+                        <MarkdownRenderer content={`\`\`\`mermaid\n${topicGraph.mermaid}\n\`\`\``} />
+                      </div>
+                    )}
                   </div>
                 )}
-              </div>
+              </>
             )}
           </div>
         )}
 
         {/* ================= RADAR TAB ================= */}
         {tab === "radar" && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 flex-1 min-w-[240px]">
-                <div className="relative flex-1 max-w-md">
-                  <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
-                  <input
-                    type="text"
-                    value={radarQuery}
-                    onChange={(e) => setRadarQuery(e.target.value)}
-                    placeholder="논문 제목, MLA, vLLM, GRPO, GraphRAG 검색..."
-                    className="w-full pl-9 pr-3 py-2 rounded-xl text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800"
-                  />
-                </div>
-                <div className="flex items-center gap-1 overflow-x-auto">
-                  {[
-                    ["", "전체"],
-                    ["paper", "논문"],
-                    ["release", "오픈소스 릴리스"],
-                    ["tech_report", "연구소 리포트"],
-                    ["community", "커뮤니티"],
-                  ].map(([val, label]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => setRadarTypeFilter(val)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
-                        radarTypeFilter === val
-                          ? "bg-emerald-500 text-zinc-950"
-                          : "bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-800"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+          <div className="space-y-3.5 max-w-4xl mx-auto">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[200px]">
+                <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={radarQuery}
+                  onChange={(e) => setRadarQuery(e.target.value)}
+                  placeholder="논문 · 오픈소스 검색..."
+                  className="w-full h-10 pl-9 pr-3 rounded-xl text-xs bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800"
+                />
               </div>
               <button
                 type="button"
                 onClick={() => setClipOpen((o) => !o)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
+                className="inline-flex items-center gap-1 px-3 h-10 rounded-xl text-xs font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
               >
-                <PlusCircle className="w-4 h-4" /> Quick Clip 수동 등록
+                <PlusCircle className="w-4 h-4" /> 등록
               </button>
+            </div>
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {[
+                ["", "전체"],
+                ["paper", "논문"],
+                ["release", "오픈소스"],
+                ["tech_report", "리포트"],
+                ["community", "커뮤니티"],
+              ].map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setRadarTypeFilter(val)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap ${
+                    radarTypeFilter === val
+                      ? "bg-emerald-500 text-zinc-950"
+                      : "bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-800"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
 
             {clipOpen && (
               <form
                 onSubmit={handleQuickClip}
-                className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-emerald-500/40 grid sm:grid-cols-3 gap-3"
+                className="p-3.5 rounded-2xl bg-white dark:bg-zinc-900 border border-emerald-500/40 grid sm:grid-cols-3 gap-2.5"
               >
                 <input
                   required
-                  placeholder="원문 URL (arXiv, GitHub, 블로그 등)"
+                  placeholder="URL"
                   value={clipForm.url}
                   onChange={(e) => setClipForm({ ...clipForm, url: e.target.value })}
-                  className="px-3 py-2 rounded-lg text-xs bg-zinc-100 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800"
+                  className="px-3 py-2 rounded-xl text-xs bg-zinc-100 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800"
                 />
                 <input
                   required
                   placeholder="제목"
                   value={clipForm.title}
                   onChange={(e) => setClipForm({ ...clipForm, title: e.target.value })}
-                  className="px-3 py-2 rounded-lg text-xs bg-zinc-100 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800"
+                  className="px-3 py-2 rounded-xl text-xs bg-zinc-100 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800"
                 />
                 <div className="flex gap-2">
                   <input
-                    placeholder="핵심 메모 (선택)"
+                    placeholder="메모 (선택)"
                     value={clipForm.notes}
                     onChange={(e) => setClipForm({ ...clipForm, notes: e.target.value })}
-                    className="flex-1 px-3 py-2 rounded-lg text-xs bg-zinc-100 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800"
+                    className="flex-1 px-3 py-2 rounded-xl text-xs bg-zinc-100 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800"
                   />
-                  <button type="submit" className="px-4 py-2 rounded-lg text-xs font-bold bg-emerald-500 text-zinc-950">
+                  <button type="submit" className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500 text-zinc-950">
                     저장
                   </button>
                 </div>
               </form>
             )}
 
-            <div className="grid md:grid-cols-2 gap-3.5">
+            <div className="grid md:grid-cols-2 gap-3">
               {filteredRadar.map((item) => (
                 <article
                   key={item.id}
-                  className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between gap-3"
+                  className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between gap-2.5"
                 >
                   <div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-mono uppercase px-2 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800">
-                          {item.item_type}
-                        </span>
                         <EvidenceBadge badge={item.verification_badge} />
-                        <span className="text-xs text-zinc-500 font-mono">{item.published_at.slice(0, 10)}</span>
+                        <span className="text-[11px] text-zinc-500 font-mono">{item.published_at.slice(0, 10)}</span>
                       </div>
-                      <div className="flex items-center gap-2 text-xs font-mono">
-                        <span className="text-emerald-500 font-bold">중요도 {item.importance_score}</span>
-                      </div>
+                      <span className="text-[11px] font-mono text-emerald-500 font-bold">★ {item.importance_score}</span>
                     </div>
                     <a
                       href={item.primary_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-base font-bold leading-snug hover:text-emerald-400 inline-flex items-start gap-1.5"
+                      className="text-[15px] font-bold leading-snug hover:text-emerald-400 inline-flex items-start gap-1"
                     >
-                      <span>{item.title}</span>
-                      <ExternalLink className="w-4 h-4 shrink-0 mt-1 opacity-60" />
+                      <span className="line-clamp-2">{item.title}</span>
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0 mt-1 opacity-50" />
                     </a>
-                    <div className="text-xs text-zinc-500 mt-1">{item.authors_or_org}</div>
-                    <p className="text-sm text-zinc-700 dark:text-zinc-300 mt-2.5 leading-relaxed line-clamp-3">
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1.5 leading-relaxed line-clamp-2">
                       {item.summary_ko}
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-200/70 dark:border-zinc-800/80">
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
                     <div className="flex flex-wrap gap-1">
-                      {item.topic_tags.slice(0, 3).map((tag) => (
+                      {item.topic_tags.slice(0, 2).map((tag) => (
                         <button
                           key={tag}
                           type="button"
@@ -1296,7 +1417,7 @@ export default function AtlasWorkspace() {
                             loadStudy(tag, 1);
                             setTab("study");
                           }}
-                          className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/20"
+                          className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-emerald-600 dark:text-emerald-300"
                         >
                           #{tag}
                         </button>
@@ -1306,9 +1427,9 @@ export default function AtlasWorkspace() {
                       type="button"
                       disabled={isOffline}
                       onClick={() => handleProposeDiffFromRadar(item.id)}
-                      className="text-[11px] px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-emerald-500/20 text-zinc-700 dark:text-zinc-300 disabled:opacity-40"
+                      className="text-[11px] px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 disabled:opacity-40"
                     >
-                      Class B Study 갱신 제안
+                      반영 제안
                     </button>
                   </div>
                 </article>
@@ -1320,22 +1441,22 @@ export default function AtlasWorkspace() {
         {/* ================= STUDY 3-PANEL DESK TAB (Mobile-First Reader Top!) ================= */}
         {tab === "study" && (
           <div className="space-y-4">
-            {/* Mobile Current-Topic Selector Bar (Replaces 24-card sidebar above content!) */}
-            <div className="lg:hidden flex items-center justify-between gap-2 p-3 rounded-2xl bg-white dark:bg-zinc-900 border border-emerald-500/35 shadow-sm">
-              <div className="min-w-0 flex-1">
-                <div className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
-                  {studyPayload?.topic.domain_label || "AI 핵심 학습"} · 현재 학습 주제
-                </div>
-                <div className="text-sm font-bold truncate mt-0.5">
-                  {studyPayload?.topic.name_ko || "주제를 선택하세요"}
+            {/* Mobile Current-Topic Selector Bar (Compact 1-Line Wiki Header) */}
+            <div className="lg:hidden flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-sm">
+              <div className="min-w-0 flex items-center gap-2 flex-1">
+                <span className="shrink-0 text-[11px] font-mono font-bold px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+                  {studyPayload?.topic.module_code || "AI"}
+                </span>
+                <div className="text-sm font-bold truncate">
+                  {studyPayload?.topic.name_ko || "주제 선택"}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setMobileTopicPickerOpen(true)}
-                className="shrink-0 inline-flex items-center gap-1 px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
+                className="shrink-0 inline-flex items-center gap-1 px-3 py-2 min-h-[40px] rounded-xl text-xs font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
               >
-                주제 변경 ({topics.length}) <ChevronDown className="w-4 h-4" />
+                목록 <ChevronDown className="w-3.5 h-3.5" />
               </button>
             </div>
 
@@ -1482,68 +1603,51 @@ export default function AtlasWorkspace() {
                         visualCards={studyPayload.document.level === 1}
                       />
 
-                      {/* Recommended Educational YouTube Videos (Mobile-First Cards) */}
+                      {/* Recommended Educational YouTube Videos (Compact Wiki Rows) */}
                       {studyPayload.recommended_videos && studyPayload.recommended_videos.length > 0 && (
-                        <div className="mt-6 p-4 sm:p-5 rounded-2xl bg-rose-500/5 border border-rose-500/25 space-y-3">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <Youtube className="w-5 h-5 text-rose-500 shrink-0" />
-                              <div>
-                                <h3 className="text-sm sm:text-base font-bold leading-snug">
-                                  영상으로 더 쉽게 이해하기 (추천 교육 유튜브)
-                                </h3>
-                                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                                  터치하면 유튜브 앱에서 바로 열립니다. 영어 영상은 설정에서 한국어 자동 자막을 켜 보세요.
-                                </p>
-                              </div>
-                            </div>
+                        <div className="mt-5 p-3.5 rounded-2xl bg-rose-500/5 border border-rose-500/20 space-y-2.5">
+                          <div className="flex items-center gap-2">
+                            <Youtube className="w-4 h-4 text-rose-500 shrink-0" />
+                            <h3 className="text-sm font-bold">추천 유튜브</h3>
                           </div>
-                          <div className="space-y-2.5">
+                          <div className="space-y-2">
                             {studyPayload.recommended_videos.map((vid) => (
                               <a
                                 key={vid.url}
                                 href={vid.url}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="block p-3.5 sm:p-4 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-rose-500/60 active:scale-[0.99] transition-all"
+                                className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-rose-500/60 active:scale-[0.99] transition-all"
                               >
-                                <div className="flex items-start justify-between gap-2.5">
-                                  <div className="min-w-0 flex-1 space-y-1.5">
-                                    <div className="flex flex-wrap items-center gap-1.5">
-                                      <span
-                                        className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                                          vid.language === "ko"
-                                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                                            : "bg-sky-500/15 text-sky-700 dark:text-sky-300"
-                                        }`}
-                                      >
-                                        {vid.language === "ko" ? "한국어" : "영어 · 자막 지원"}
-                                      </span>
-                                      <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-300">
-                                        {vid.level_hint}
-                                      </span>
-                                      <span className="text-xs text-zinc-500 font-medium">{vid.channel}</span>
-                                    </div>
-                                    <div className="text-[15px] font-bold leading-snug text-zinc-900 dark:text-zinc-100">
-                                      {vid.title}
-                                    </div>
-                                    <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                                      {vid.why_ko}
-                                    </p>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5 text-[11px]">
+                                    <span
+                                      className={`font-bold px-1.5 py-0.5 rounded ${
+                                        vid.language === "ko"
+                                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
+                                          : "bg-sky-500/15 text-sky-600 dark:text-sky-300"
+                                      }`}
+                                    >
+                                      {vid.language === "ko" ? "한글" : "ENG"}
+                                    </span>
+                                    <span className="text-zinc-500 truncate">{vid.channel}</span>
                                   </div>
-                                  <div
-                                    className={`shrink-0 w-10 h-10 rounded-xl flex items-center justify-center mt-0.5 ${
-                                      vid.is_search_link
-                                        ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"
-                                        : "bg-rose-500 text-white shadow-sm"
-                                    }`}
-                                  >
-                                    {vid.is_search_link ? (
-                                      <Search className="w-4 h-4" />
-                                    ) : (
-                                      <Play className="w-4 h-4 ml-0.5 fill-current" />
-                                    )}
+                                  <div className="text-sm font-bold leading-snug mt-1 line-clamp-2">
+                                    {vid.title}
                                   </div>
+                                </div>
+                                <div
+                                  className={`shrink-0 w-9 h-9 rounded-xl flex items-center justify-center ${
+                                    vid.is_search_link
+                                      ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"
+                                      : "bg-rose-500 text-white shadow-sm"
+                                  }`}
+                                >
+                                  {vid.is_search_link ? (
+                                    <Search className="w-4 h-4" />
+                                  ) : (
+                                    <Play className="w-4 h-4 ml-0.5 fill-current" />
+                                  )}
                                 </div>
                               </a>
                             ))}
@@ -1551,28 +1655,21 @@ export default function AtlasWorkspace() {
                         </div>
                       )}
 
-                      {/* Friendly Optional Deep-Dive Expansion CTA at bottom of Lv.1/Lv.2 */}
+                      {/* Compact 1-Line Optional Deep-Dive Button */}
                       {studyPayload.document.level < 3 && studyPayload.available_levels.includes(3) && (
-                        <div className="mt-6 p-4 rounded-2xl bg-gradient-to-r from-indigo-500/10 to-emerald-500/10 border border-indigo-500/30 flex flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <div className="text-xs font-bold">
-                              ✨ 쉬운 그림으로 감이 잡히셨나요?
-                            </div>
-                            <p className="text-[11px] text-zinc-600 dark:text-zinc-300 mt-0.5">
-                              원하실 때만 버튼을 눌러 실제 수식·코드·엔지니어링 심화(Lv.3)를 펼쳐 보실 수 있습니다.
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedLevel(3);
-                              loadStudy(studyPayload.topic.slug, 3);
-                            }}
-                            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-500 text-white hover:bg-indigo-400"
-                          >
-                            심화 설명(수식·코드) 펼쳐 보기 →
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedLevel(3);
+                            loadStudy(studyPayload.topic.slug, 3);
+                          }}
+                          className="mt-5 w-full px-4 py-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 hover:bg-indigo-500/20 flex items-center justify-between text-left"
+                        >
+                          <span className="text-xs sm:text-sm font-bold text-indigo-600 dark:text-indigo-300">
+                            🔬 심화(Lv.3 수식 · 코드) 보기
+                          </span>
+                          <ChevronRight className="w-4 h-4 text-indigo-400" />
+                        </button>
                       )}
                     </>
                   ) : (
@@ -1916,33 +2013,26 @@ export default function AtlasWorkspace() {
               </div>
             )}
 
-            {/* Collapsible Sandboxed Python Coding Challenge Lab (Optional Advanced Practice) */}
+            {/* Collapsible Sandboxed Python Coding Challenge Lab (Compact 1-Line Bar) */}
             {challenges.length > 0 && (
-              <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/70 border border-emerald-500/30 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <Terminal className="w-4 h-4 text-emerald-400" />
-                      <h2 className="text-sm font-bold">
-                        (선택 심화) Python 알고리즘 코딩 챌린지 랩
-                      </h2>
-                    </div>
-                    <p className="text-xs text-zinc-500 mt-0.5">
-                      개념에 익숙해진 뒤 직접 코드를 짜고 테스트해 보고 싶을 때 펼쳐서 사용하세요.
-                    </p>
+              <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Terminal className="w-4 h-4 text-emerald-500" />
+                    <h2 className="text-sm font-bold">Python 코딩 랩 ({challenges.length})</h2>
                   </div>
                   <button
                     type="button"
                     onClick={() => setShowCodingLab((v) => !v)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 hover:bg-emerald-500/20"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-100 dark:bg-zinc-800"
                   >
                     {showCodingLab ? (
                       <>
-                        <ChevronUp className="w-3.5 h-3.5" /> 코딩 랩 접기
+                        <ChevronUp className="w-3.5 h-3.5" /> 접기
                       </>
                     ) : (
                       <>
-                        <ChevronDown className="w-3.5 h-3.5" /> 심화 코딩 랩 펼치기 (5문제)
+                        <ChevronDown className="w-3.5 h-3.5" /> 열기
                       </>
                     )}
                   </button>
@@ -2104,31 +2194,26 @@ export default function AtlasWorkspace() {
               </div>
             )}
 
-            {/* 7-State Mastery Matrix (All 24 Topics: Wave 1 + Wave 2) */}
-            <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                <div>
-                  <h2 className="text-sm font-bold">7단계 결정론적 숙련도 현황 (전체 {topics.length}토픽 · Basic → Core → Apps)</h2>
-                  <p className="text-xs text-zinc-500">
-                    열람만으로는 &apos;학습 중&apos;까지만 기록되며, 각 난이도 평가(80%+) 또는 Lv.4 코딩 챌린지 통과 시 승급됩니다.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-1">
+            {/* Compact Mastery & Quiz List */}
+            <div className="rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+              <div className="p-3.5 border-b border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold">퀴즈 · 숙련도 ({topics.length})</h2>
+                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
                   {(
                     [
-                      ["all", `전체 (${topics.length})`],
-                      ["0", "LLM Basic (6)"],
-                      ["1", "Core/Apps 핵심 (9)"],
-                      ["2", "심화 확장 (15)"],
+                      ["all", "전체"],
+                      ["0", "Basic"],
+                      ["1", "핵심"],
+                      ["2", "확장"],
                     ] as const
                   ).map(([val, label]) => (
                     <button
                       key={val}
                       type="button"
                       onClick={() => setMasteryWaveFilter(val)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-medium ${
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${
                         masteryWaveFilter === val
-                          ? "bg-emerald-500 text-zinc-950 font-bold"
+                          ? "bg-emerald-500 text-zinc-950"
                           : "bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-500"
                       }`}
                     >
@@ -2137,53 +2222,48 @@ export default function AtlasWorkspace() {
                   ))}
                 </div>
               </div>
-              <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
+              <div className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
                 {topics
                   .filter((t) => masteryWaveFilter === "all" || String(t.seed_wave) === masteryWaveFilter)
                   .map((t) => (
                     <div
                       key={t.slug}
-                      className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between gap-2.5"
+                      className="px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                     >
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-mono text-zinc-500">
-                            {t.domain_label} · {t.module_code}
-                          </span>
-                          <span
-                            className={`text-[10px] px-2 py-0.5 rounded-full border font-medium ${
-                              MASTERY_BADGE_STYLES[t.mastery_state] || MASTERY_BADGE_STYLES.unstarted
-                            }`}
-                          >
-                            {t.mastery_state_ko}
-                          </span>
-                        </div>
-                        <div className="text-xs font-bold mt-1">{t.name_ko}</div>
-                        <div className="text-[11px] text-zinc-500 mt-1 font-mono">
-                          표본: {t.sample_questions_count > 0 ? `${t.sample_questions_count}문항 검증` : "미평가"} · 문제은행 {t.questions_count}문항
-                        </div>
+                      <div className="min-w-0 flex items-center gap-2">
+                        <span className="shrink-0 w-8 text-center text-[11px] font-mono font-bold py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-emerald-600 dark:text-emerald-300">
+                          {t.module_code}
+                        </span>
+                        <span className="text-sm font-semibold truncate">{t.name_ko}</span>
+                        <span
+                          className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded-full border ${
+                            MASTERY_BADGE_STYLES[t.mastery_state] || MASTERY_BADGE_STYLES.unstarted
+                          }`}
+                        >
+                          {t.mastery_state_ko}
+                        </span>
                       </div>
-                      <div className="flex flex-wrap gap-1.5 pt-2 border-t border-zinc-200/70 dark:border-zinc-800">
+                      <div className="flex items-center gap-1.5 shrink-0 pl-10 sm:pl-0">
                         <button
                           type="button"
                           onClick={() => handleStartQuiz(t.slug, 2)}
-                          className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+                          className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                         >
-                          Lv.1~2 퀴즈
+                          퀴즈
                         </button>
                         <button
                           type="button"
                           onClick={() => handleStartQuiz(t.slug, 3, "oral")}
-                          className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30"
+                          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-500/15 text-sky-700 dark:text-sky-300"
                         >
-                          Lv.3 계산·구술
+                          구술
                         </button>
                         <button
                           type="button"
                           onClick={() => handleStartQuiz(t.slug, 4)}
-                          className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30"
+                          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-purple-500/15 text-purple-700 dark:text-purple-300"
                         >
-                          Lv.4 시나리오
+                          실전
                         </button>
                       </div>
                     </div>
@@ -2491,9 +2571,9 @@ export default function AtlasWorkspace() {
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md grid grid-cols-4">
         {(
           [
-            ["home", "홈·입문", Home],
-            ["study", "쉬운 학습", BookOpen],
-            ["radar", "AI 뉴스", Radar],
+            ["home", "홈", Home],
+            ["study", "학습", BookOpen],
+            ["radar", "뉴스", Radar],
             ["review", "퀴즈", Award],
           ] as const
         ).map(([id, label, Icon]) => (
@@ -2501,7 +2581,7 @@ export default function AtlasWorkspace() {
             key={id}
             type="button"
             onClick={() => setTab(id)}
-            className={`flex flex-col items-center justify-center py-2.5 text-[11px] font-medium ${
+            className={`flex flex-col items-center justify-center py-2.5 text-[11px] font-semibold ${
               tab === id ? "text-emerald-500" : "text-zinc-500"
             }`}
           >
