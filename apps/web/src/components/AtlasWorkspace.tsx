@@ -221,9 +221,17 @@ const HOME_SECTORS = [
     id: "LLM_Basic",
     emoji: "⚡",
     title: "LLM Basic",
-    sub: "역전파 · Seq2Seq · 기초",
-    codes: ["LLM_Basic", "Foundations"],
+    sub: "역전파 · 토크나이저 · 기초",
+    codes: ["LLM_Basic"],
     accent: "from-amber-500/15 to-orange-500/10 border-amber-500/35",
+  },
+  {
+    id: "Foundations",
+    emoji: "📐",
+    title: "LLM 수학·기초",
+    sub: "SVD · KL · Softmax",
+    codes: ["Foundations"],
+    accent: "from-rose-500/15 to-pink-500/10 border-rose-500/35",
   },
   {
     id: "LLM_Core",
@@ -245,9 +253,17 @@ const HOME_SECTORS = [
     id: "AI_Systems",
     emoji: "⚙️",
     title: "AI Systems",
-    sub: "GPU · Flash · vLLM",
-    codes: ["AI_Systems", "AI_Hardware"],
+    sub: "Flash · vLLM · 분산학습",
+    codes: ["AI_Systems"],
     accent: "from-violet-500/15 to-purple-500/10 border-violet-500/35",
+  },
+  {
+    id: "AI_Hardware",
+    emoji: "🖥️",
+    title: "AI Hardware",
+    sub: "GPU SM · HBM · Roofline",
+    codes: ["AI_Hardware"],
+    accent: "from-cyan-500/15 to-teal-500/10 border-cyan-500/35",
   },
 ] as const;
 
@@ -1121,7 +1137,7 @@ export default function AtlasWorkspace() {
               </div>
             ) : (
               <>
-                {/* 2. Clean 2x3 Mobile Wiki Icon Tile Grid */}
+                {/* 2. Clean 2x3 Mobile Wiki Grid — All 6 Study Categories */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                   {HOME_SECTORS.map((sec) => {
                     const secCodes: readonly string[] = sec.codes;
@@ -1132,7 +1148,7 @@ export default function AtlasWorkspace() {
                         key={sec.id}
                         type="button"
                         onClick={() => setHomeSectorId(sec.id)}
-                        className={`p-3.5 rounded-2xl border text-left flex flex-col justify-between min-h-[104px] transition-all active:scale-[0.98] ${
+                        className={`p-3.5 rounded-2xl border text-left flex flex-col justify-between min-h-[100px] transition-all active:scale-[0.98] ${
                           active
                             ? `bg-gradient-to-br ${sec.accent} ring-2 ring-emerald-500/70 shadow-sm`
                             : "bg-white dark:bg-zinc-900/80 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-700"
@@ -1153,69 +1169,7 @@ export default function AtlasWorkspace() {
                       </button>
                     );
                   })}
-
-                  {/* Briefing Quick Tile */}
-                  <button
-                    type="button"
-                    onClick={() => setMobileBriefingExpanded((v) => !v)}
-                    className={`p-3.5 rounded-2xl border text-left flex flex-col justify-between min-h-[104px] transition-all active:scale-[0.98] ${
-                      mobileBriefingExpanded
-                        ? "bg-gradient-to-br from-rose-500/15 to-amber-500/10 border-rose-500/40 ring-2 ring-rose-500/50"
-                        : "bg-white dark:bg-zinc-900/80 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-700"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-2xl leading-none">📰</span>
-                      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
-                        {dashboard?.counts.radar_items ?? radarItems.length}
-                      </span>
-                    </div>
-                    <div className="mt-2">
-                      <div className="text-[15px] font-extrabold leading-snug">오늘 브리핑</div>
-                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
-                        {mobileBriefingExpanded ? "펼쳐짐 ▲" : "AI 뉴스 요약"}
-                      </div>
-                    </div>
-                  </button>
-
-                  {/* 1-Tap Add to Home Screen Tile */}
-                  <AddToHomeScreenButton variant="tile" onToast={showToast} />
                 </div>
-
-                {/* Expandable Daily Briefing Card (Only visible when tapped!) */}
-                {mobileBriefingExpanded && (
-                  <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-rose-500/30 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
-                        <h2 className="text-sm font-bold">오늘의 AI 핵심 브리핑</h2>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setTab("radar")}
-                          className="text-xs font-bold text-emerald-500"
-                        >
-                          뉴스 →
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setMobileBriefingExpanded(false)}
-                          className="p-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                    <MarkdownRenderer
-                      content={
-                        insights.latest_daily?.body_markdown ||
-                        commutePack?.briefing.body_markdown ||
-                        "브리핑을 불러오는 중입니다..."
-                      }
-                    />
-                  </div>
-                )}
 
                 {/* 3. Selected Sector Clean 1-Line Wiki Index */}
                 <div className="rounded-2xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-sm">
@@ -1299,7 +1253,46 @@ export default function AtlasWorkspace() {
                   </button>
                 )}
 
-                {/* 5. Compact Collapsible 30-Topic Map (1-Line when collapsed) */}
+                {/* 5. Compact Collapsible Daily Briefing (1-Line when collapsed) */}
+                <div className="rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setMobileBriefingExpanded((v) => !v)}
+                    className="w-full px-4 py-3 flex items-center justify-between text-left"
+                  >
+                    <span className="inline-flex items-center gap-2 text-xs font-bold">
+                      <Sparkles className="w-4 h-4 text-emerald-500" />
+                      오늘의 AI 브리핑 ({dashboard?.counts.radar_items ?? radarItems.length}건)
+                    </span>
+                    {mobileBriefingExpanded ? (
+                      <ChevronUp className="w-4 h-4 text-zinc-400" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-zinc-400" />
+                    )}
+                  </button>
+                  {mobileBriefingExpanded && (
+                    <div className="px-4 pb-4 border-t border-zinc-100 dark:border-zinc-800 pt-3 space-y-2">
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setTab("radar")}
+                          className="text-xs font-bold text-emerald-500"
+                        >
+                          전체 뉴스 보기 →
+                        </button>
+                      </div>
+                      <MarkdownRenderer
+                        content={
+                          insights.latest_daily?.body_markdown ||
+                          commutePack?.briefing.body_markdown ||
+                          "브리핑을 불러오는 중입니다..."
+                        }
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* 6. Compact Collapsible 30-Topic Map (1-Line when collapsed) */}
                 {topicGraph && (
                   <div className="rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
                     <button
