@@ -12,11 +12,13 @@ import {
   ChevronUp,
   ClipboardCheck,
   Code2,
+  Cpu,
   Database,
   ExternalLink,
   FileDiff,
   Filter,
   GitBranch,
+  HardDrive,
   Home,
   Layers,
   Lightbulb,
@@ -31,7 +33,9 @@ import {
   RotateCcw,
   Search,
   Send,
+  Server,
   ShieldCheck,
+  Sigma,
   Sparkles,
   Sun,
   Terminal,
@@ -41,6 +45,7 @@ import {
   Volume2,
   X,
   Youtube,
+  Zap,
 } from "lucide-react";
 
 import AddToHomeScreenButton from "@/components/AddToHomeScreenButton";
@@ -279,51 +284,45 @@ const LEVEL_LABELS_KO: Record<number, string> = {
 const HOME_SECTORS = [
   {
     id: "LLM_Basic",
-    emoji: "⚡",
+    icon: Zap,
     title: "LLM Basic",
     sub: "역전파 · 토크나이저 · 기초",
     codes: ["LLM_Basic"],
-    accent: "from-amber-500/15 to-orange-500/10 border-amber-500/35",
   },
   {
     id: "Foundations",
-    emoji: "📐",
+    icon: Sigma,
     title: "LLM 수학·기초",
     sub: "SVD · KL · Muon · RL",
     codes: ["Foundations"],
-    accent: "from-rose-500/15 to-pink-500/10 border-rose-500/35",
   },
   {
     id: "LLM_Core",
-    emoji: "🧠",
+    icon: Cpu,
     title: "LLM Core",
     sub: "MLA · GRPO · LoRA",
     codes: ["LLM_Core"],
-    accent: "from-emerald-500/15 to-teal-500/10 border-emerald-500/35",
   },
   {
     id: "LLM_Applications",
-    emoji: "🛠️",
+    icon: Layers,
     title: "LLM Apps",
     sub: "RAG · 에이전트 · MCP",
     codes: ["LLM_Applications"],
-    accent: "from-sky-500/15 to-blue-500/10 border-sky-500/35",
   },
   {
     id: "AI_Systems",
-    emoji: "⚙️",
+    icon: Server,
     title: "AI Systems",
     sub: "Flash · vLLM · 분산학습",
     codes: ["AI_Systems"],
-    accent: "from-violet-500/15 to-purple-500/10 border-violet-500/35",
   },
   {
     id: "AI_Hardware",
-    emoji: "🖥️",
+    icon: HardDrive,
     title: "AI Hardware",
     sub: "GPU/TPU · HBM4 · NVLink",
     codes: ["AI_Hardware"],
-    accent: "from-cyan-500/15 to-teal-500/10 border-cyan-500/35",
   },
 ] as const;
 
@@ -1165,10 +1164,10 @@ export default function AtlasWorkspace() {
             onClick={() => setTab("home")}
             className="flex items-center gap-2 text-left"
           >
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-zinc-950 font-black text-sm shadow-sm">
+            <div className="w-8 h-8 rounded-xl bg-zinc-900 dark:bg-[#1a2b4a] border border-zinc-700/80 flex items-center justify-center text-emerald-400 font-black text-sm tracking-tight">
               A
             </div>
-            <span className="text-base font-extrabold tracking-tight">AI Atlas</span>
+            <span className="text-base font-bold tracking-tight">AI Atlas</span>
           </button>
 
           <nav className="hidden lg:flex items-center gap-1">
@@ -1342,31 +1341,40 @@ export default function AtlasWorkspace() {
               </div>
             ) : (
               <>
-                {/* 2. Clean 2x3 Mobile Wiki Grid — All 6 Study Categories */}
+                {/* 2. Clean 2x3 Midnight Navy Grid — All 6 Study Categories (Zero Rainbow Slop) */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                   {HOME_SECTORS.map((sec) => {
                     const secCodes: readonly string[] = sec.codes;
                     const count = topics.filter((t) => secCodes.includes(t.domain_code)).length;
                     const active = homeSectorId === sec.id;
+                    const SecIcon = sec.icon;
                     return (
                       <button
                         key={sec.id}
                         type="button"
                         onClick={() => setHomeSectorId(sec.id)}
-                        className={`p-3.5 rounded-2xl border text-left flex flex-col justify-between min-h-[100px] transition-all active:scale-[0.98] ${
+                        className={`p-3.5 rounded-2xl border text-left flex flex-col justify-between min-h-[96px] transition-all active:scale-[0.98] ${
                           active
-                            ? `bg-gradient-to-br ${sec.accent} ring-2 ring-emerald-500/70 shadow-sm`
-                            : "bg-white dark:bg-zinc-900/80 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-700"
+                            ? "bg-emerald-500/[0.12] dark:bg-[#192b4a] border-emerald-500/70 shadow-sm"
+                            : "bg-white dark:bg-zinc-900/90 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-700"
                         }`}
                       >
                         <div className="flex items-center justify-between">
-                          <span className="text-2xl leading-none">{sec.emoji}</span>
-                          <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
+                          <span
+                            className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                              active
+                                ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300"
+                                : "bg-zinc-100 dark:bg-zinc-800/90 text-zinc-500 dark:text-zinc-400"
+                            }`}
+                          >
+                            <SecIcon className="w-4 h-4" />
+                          </span>
+                          <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-950/70 text-zinc-500 dark:text-zinc-400">
                             {count}
                           </span>
                         </div>
-                        <div className="mt-2">
-                          <div className="text-[15px] font-extrabold leading-snug">{sec.title}</div>
+                        <div className="mt-2.5">
+                          <div className="text-[14px] font-bold leading-snug tracking-tight">{sec.title}</div>
                           <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
                             {sec.sub}
                           </div>
@@ -1380,11 +1388,11 @@ export default function AtlasWorkspace() {
                 <div className="rounded-2xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-sm">
                   <div className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <span className="text-base">{activeHomeSector.emoji}</span>
-                      <h2 className="text-sm font-extrabold">
+                      {React.createElement(activeHomeSector.icon, { className: "w-4 h-4 text-emerald-500" })}
+                      <h2 className="text-sm font-bold tracking-tight">
                         {activeHomeSector.title}
                       </h2>
-                      <span className="text-xs font-mono text-zinc-400">({sectorTopics.length})</span>
+                      <span className="text-xs font-mono text-zinc-400">{sectorTopics.length}</span>
                     </div>
                     <button
                       type="button"
@@ -1449,12 +1457,12 @@ export default function AtlasWorkspace() {
                   <button
                     type="button"
                     onClick={() => handleStartQuiz(dashboard.due_reviews[0].topic_slug, 2)}
-                    className="w-full px-4 py-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between text-left"
+                    className="w-full px-4 py-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between text-left"
                   >
-                    <span className="text-xs font-bold text-amber-600 dark:text-amber-300">
-                      ⏰ 오늘 복습 {dashboard.due_reviews.length}건 · {dashboard.due_reviews[0].topic_name_ko}
+                    <span className="text-xs font-semibold text-amber-600 dark:text-amber-300">
+                      오늘 복습 {dashboard.due_reviews.length}건 · {dashboard.due_reviews[0].topic_name_ko}
                     </span>
-                    <ChevronRight className="w-4 h-4 text-amber-500 shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-amber-400 shrink-0" />
                   </button>
                 )}
 
@@ -1657,7 +1665,7 @@ export default function AtlasWorkspace() {
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               {[
                 ["", "전체"],
-                ["conference_accepted", "🏆 학회 채택"],
+                ["conference_accepted", "학회 채택"],
                 ["paper", "논문"],
                 ["release", "오픈소스"],
                 ["tech_report", "리포트"],
@@ -1721,8 +1729,8 @@ export default function AtlasWorkspace() {
                     <div className="flex items-center justify-between gap-2 mb-1.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         {item.venue && item.venue.toLowerCase() !== "arxiv" && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-600 dark:text-violet-300 border border-violet-500/30">
-                            🏆 {item.venue}
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                            {item.venue}
                           </span>
                         )}
                         <EvidenceBadge badge={item.verification_badge} />
@@ -1913,7 +1921,7 @@ export default function AtlasWorkspace() {
                         <button
                           type="button"
                           onClick={playStudyAudio}
-                          className="inline-flex items-center justify-center gap-1 px-2 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25"
+                          className="inline-flex items-center justify-center gap-1 px-2 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25"
                         >
                           <Volume2 className="w-4 h-4 shrink-0" />
                           <span>음성</span>
@@ -1921,15 +1929,15 @@ export default function AtlasWorkspace() {
                         <button
                           type="button"
                           onClick={() => handleMarkStudying(studyPayload.topic.slug)}
-                          className="inline-flex items-center justify-center gap-1 px-2 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 hover:bg-sky-500/25"
+                          className="inline-flex items-center justify-center gap-1 px-2 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold bg-zinc-100 dark:bg-zinc-800/90 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:border-emerald-500/50"
                         >
-                          <CheckCircle2 className="w-4 h-4 shrink-0" />
+                          <CheckCircle2 className="w-4 h-4 shrink-0 text-zinc-400" />
                           <span>읽음</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => handleStartQuiz(studyPayload.topic.slug, Math.max(2, studyPayload.document!.level))}
-                          className="inline-flex items-center justify-center gap-1 px-2 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-bold bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950"
+                          className="inline-flex items-center justify-center gap-1 px-2 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
                         >
                           <ClipboardCheck className="w-4 h-4 shrink-0" />
                           <span>퀴즈</span>
@@ -1938,10 +1946,10 @@ export default function AtlasWorkspace() {
                           type="button"
                           onClick={() => handleSaveForDesk(studyPayload.topic.slug, Math.max(3, studyPayload.document!.level))}
                           title="출퇴근 중 저장 → PC에서 집중 복습"
-                          className="inline-flex items-center justify-center gap-1 px-2 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500/25"
+                          className="inline-flex items-center justify-center gap-1 px-2 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold bg-zinc-100 dark:bg-zinc-800/90 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:border-emerald-500/50"
                         >
-                          <Bookmark className="w-4 h-4 shrink-0" />
-                          <span>데스크</span>
+                          <Bookmark className="w-4 h-4 shrink-0 text-zinc-400" />
+                          <span>보관</span>
                         </button>
                       </div>
 
@@ -1951,11 +1959,11 @@ export default function AtlasWorkspace() {
                         visualCards={studyPayload.document.level === 1}
                       />
 
-                      {/* Recommended Educational YouTube Videos (Compact Wiki Rows) */}
+                      {/* Recommended Educational YouTube Videos (Restrained Midnight Navy Rows) */}
                       {studyPayload.recommended_videos && studyPayload.recommended_videos.length > 0 && (
-                        <div className="mt-5 p-3.5 rounded-2xl bg-rose-500/5 border border-rose-500/20 space-y-2.5">
+                        <div className="mt-5 p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
                           <div className="flex items-center gap-2">
-                            <Youtube className="w-4 h-4 text-rose-500 shrink-0" />
+                            <Youtube className="w-4 h-4 text-rose-400 shrink-0" />
                             <h3 className="text-sm font-bold">추천 유튜브</h3>
                           </div>
                           <div className="space-y-2">
@@ -1965,30 +1973,30 @@ export default function AtlasWorkspace() {
                                 href={vid.url}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-rose-500/60 active:scale-[0.99] transition-all"
+                                className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/50 active:scale-[0.99] transition-all"
                               >
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center gap-1.5 text-[11px]">
                                     <span
-                                      className={`font-bold px-1.5 py-0.5 rounded ${
+                                      className={`font-semibold px-1.5 py-0.5 rounded ${
                                         vid.language === "ko"
-                                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
-                                          : "bg-sky-500/15 text-sky-600 dark:text-sky-300"
+                                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                          : "bg-zinc-200/80 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"
                                       }`}
                                     >
                                       {vid.language === "ko" ? "한글" : "ENG"}
                                     </span>
                                     <span className="text-zinc-500 truncate">{vid.channel}</span>
                                   </div>
-                                  <div className="text-sm font-bold leading-snug mt-1 line-clamp-2">
+                                  <div className="text-sm font-semibold leading-snug mt-1 line-clamp-2">
                                     {vid.title}
                                   </div>
                                 </div>
                                 <div
                                   className={`shrink-0 w-9 h-9 rounded-xl flex items-center justify-center ${
                                     vid.is_search_link
-                                      ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"
-                                      : "bg-rose-500 text-white shadow-sm"
+                                      ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-300"
+                                      : "bg-zinc-100 dark:bg-zinc-800 text-rose-400"
                                   }`}
                                 >
                                   {vid.is_search_link ? (
@@ -2011,12 +2019,12 @@ export default function AtlasWorkspace() {
                             setSelectedLevel(3);
                             loadStudy(studyPayload.topic.slug, 3);
                           }}
-                          className="mt-5 w-full px-4 py-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 hover:bg-indigo-500/20 flex items-center justify-between text-left"
+                          className="mt-5 w-full px-4 py-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/60 flex items-center justify-between text-left"
                         >
-                          <span className="text-xs sm:text-sm font-bold text-indigo-600 dark:text-indigo-300">
-                            🔬 심화(Lv.3 수식 · 코드) 보기
+                          <span className="text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-300">
+                            심화 교재 (Lv.3 수식 · 코드) 보기
                           </span>
-                          <ChevronRight className="w-4 h-4 text-indigo-400" />
+                          <ChevronRight className="w-4 h-4 text-emerald-400" />
                         </button>
                       )}
                     </>
@@ -2046,7 +2054,7 @@ export default function AtlasWorkspace() {
                 onClick={() => setMobileStudyExtrasOpen((v) => !v)}
                 className="w-full min-h-[48px] px-4 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-sm font-bold"
               >
-                <span>📎 선수·후속 주제 및 원문 근거 ({studyPayload?.evidences.length ?? 0}건)</span>
+                <span>선수·후속 주제 및 원문 근거 ({studyPayload?.evidences.length ?? 0}건)</span>
                 {mobileStudyExtrasOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
               </button>
             </div>
@@ -2712,21 +2720,21 @@ export default function AtlasWorkspace() {
                         <button
                           type="button"
                           onClick={() => handleStartQuiz(t.slug, 2)}
-                          className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25"
                         >
                           퀴즈
                         </button>
                         <button
                           type="button"
                           onClick={() => handleStartQuiz(t.slug, 3, "oral")}
-                          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700"
                         >
                           구술
                         </button>
                         <button
                           type="button"
                           onClick={() => handleStartQuiz(t.slug, 4)}
-                          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-purple-500/15 text-purple-700 dark:text-purple-300"
+                          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700"
                         >
                           실전
                         </button>

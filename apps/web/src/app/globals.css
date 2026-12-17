@@ -72,7 +72,7 @@ html.atlas-text-xl {
 .atlas-prose blockquote {
   font-size: var(--atlas-body-size);
   line-height: 1.65;
-  @apply border-l-4 border-emerald-500/80 bg-emerald-500/10 px-4 py-3 my-4 rounded-r-xl text-zinc-900 dark:text-zinc-100 font-medium;
+  @apply border-l-[3px] border-emerald-500/80 bg-zinc-100/80 dark:bg-zinc-900/90 px-4 py-3 my-4 rounded-r-xl text-zinc-900 dark:text-zinc-100 font-medium;
 }
 .atlas-prose table {
   @apply w-full border-collapse my-4 text-sm overflow-x-auto block;

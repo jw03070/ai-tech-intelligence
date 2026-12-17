@@ -31,13 +31,13 @@ STATIC_MIRROR_HTML = """<!doctype html>
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <title>AI Tech Atlas — Static Cloud Mirror</title>
   <style>
-    :root { --bg:#09090b; --card:#18181b; --border:#27272a; --text:#f4f4f5; --muted:#a1a1aa; --accent:#10b981; }
+    :root { --bg:#0c1526; --card:#132038; --border:#1e2e4a; --text:#f1f5f9; --muted:#94a3b8; --accent:#5a9cf8; }
     * { box-sizing:border-box; }
     body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Pretendard","Segoe UI",sans-serif; background:var(--bg); color:var(--text); line-height:1.7; word-break:keep-all; }
-    header { position:sticky; top:0; z-index:20; background:rgba(9,9,11,.94); backdrop-filter:blur(10px); border-bottom:1px solid var(--border); padding:12px 16px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    header { position:sticky; top:0; z-index:20; background:rgba(12,21,38,.94); backdrop-filter:blur(10px); border-bottom:1px solid var(--border); padding:12px 16px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
     .brand { font-weight:800; font-size:16px; display:flex; align-items:center; gap:8px; }
-    .logo { width:28px; height:28px; border-radius:8px; background:linear-gradient(135deg,#10b981,#0d9488); color:#09090b; display:inline-flex; align-items:center; justify-content:center; font-weight:900; }
-    .pill { font-size:11px; padding:4px 10px; border-radius:999px; background:rgba(16,185,129,.15); color:#34d399; font-weight:700; }
+    .logo { width:28px; height:28px; border-radius:8px; background:#192b4a; border:1px solid #2b3d59; color:#7bb3fc; display:inline-flex; align-items:center; justify-content:center; font-weight:900; }
+    .pill { font-size:11px; padding:4px 10px; border-radius:999px; background:rgba(90,156,248,.15); color:#93c5fd; font-weight:700; }
     main { max-width:860px; margin:0 auto; padding:16px; }
     input[type=search] { width:100%; padding:12px 14px; border-radius:14px; border:1px solid var(--border); background:var(--card); color:var(--text); font-size:14px; margin-bottom:14px; }
     .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-bottom:16px; }

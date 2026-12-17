@@ -60,10 +60,12 @@ function MermaidBlock({ chart }: { chart: string }) {
           fontFamily: "Pretendard Variable, Inter, sans-serif",
           themeVariables: {
             fontSize: isMobile ? "16px" : "14px",
-            primaryColor: isDark ? "#064e3b" : "#ecfdf5",
-            primaryTextColor: isDark ? "#ecfdf5" : "#064e3b",
-            primaryBorderColor: "#10b981",
-            lineColor: isDark ? "#34d399" : "#059669",
+            primaryColor: isDark ? "#172642" : "#eff6ff",
+            primaryTextColor: isDark ? "#e2e8f0" : "#0f172a",
+            primaryBorderColor: isDark ? "#5a9cf8" : "#2563eb",
+            lineColor: isDark ? "#7bb3fc" : "#3b82f6",
+            secondaryColor: isDark ? "#132038" : "#f1f5f9",
+            tertiaryColor: isDark ? "#0c1526" : "#f8fafc",
           },
           flowchart: {
             useMaxWidth: true,
@@ -375,22 +377,12 @@ function splitVisualCardSections(markdown: string): ParsedSection[] | null {
       continue;
     }
     const heading = firstLine.replace(/^##\s+/, "").trim();
+    const cleanHeading = heading.replace(/^[🎯💡🖼️⚡🆚📖]+\s*/u, "").trim();
     const body = lines.slice(1).join("\n").trim();
-    let cardTone = "bg-zinc-50 dark:bg-zinc-950/70 border-zinc-200 dark:border-zinc-800";
-    if (heading.includes("🎯")) {
-      cardTone = "bg-emerald-500/10 border-emerald-500/35";
-    } else if (heading.includes("💡")) {
-      cardTone = "bg-sky-500/10 border-sky-500/30";
-    } else if (heading.includes("🖼️")) {
-      cardTone = "bg-indigo-500/10 border-indigo-500/30";
-    } else if (heading.includes("⚡")) {
-      cardTone = "bg-violet-500/10 border-violet-500/30";
-    } else if (heading.includes("🆚")) {
-      cardTone = "bg-zinc-100/90 dark:bg-zinc-900/90 border-zinc-300 dark:border-zinc-700";
-    } else if (heading.includes("📖")) {
-      cardTone = "bg-amber-500/10 border-amber-500/30";
-    }
-    sections.push({ heading, body, cardTone });
+    const cardTone = heading.includes("🎯")
+      ? "bg-emerald-500/[0.08] border-emerald-500/30"
+      : "bg-zinc-50/90 dark:bg-zinc-950/60 border-zinc-200 dark:border-zinc-800";
+    sections.push({ heading: cleanHeading || heading, body, cardTone });
   }
   return sections.length >= 2 ? sections : null;
 }

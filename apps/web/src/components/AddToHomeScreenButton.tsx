@@ -112,14 +112,14 @@ export default function AddToHomeScreenButton({
         onClick={handleInstallClick}
         aria-label="홈 화면에 추가"
         title="홈 화면에 앱처럼 추가"
-        className={`inline-flex items-center gap-1 px-2.5 py-2 min-h-[40px] rounded-xl text-xs font-bold border transition-colors ${
+        className={`inline-flex items-center gap-1 px-2.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold border transition-colors ${
           isStandalone
             ? "bg-zinc-100 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-500"
-            : "bg-emerald-500 text-zinc-950 border-emerald-400 hover:bg-emerald-400 shadow-sm"
+            : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35 hover:bg-emerald-500/25"
         }`}
       >
         <Download className="w-3.5 h-3.5" />
-        <span>{isStandalone ? "앱" : "앱 추가"}</span>
+        <span>{isStandalone ? "앱" : "앱 설치"}</span>
       </button>
     );
 
