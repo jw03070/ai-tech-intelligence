@@ -54,6 +54,7 @@ from apps.api.services.insight_service import (
 from apps.api.services.study_service import approve_class_b_draft, revert_study_document
 from apps.api.services.tts_engine import DEFAULT_VOICE_ID, list_voice_presets, synthesize_natural_korean_audio
 from apps.api.services.video_recommendations import get_recommended_videos
+from scripts.export_static_mirror import build_static_mirror_snapshot
 from workers.agents.analyst import analyze_radar_item_tier2, import_workspace_queue_bundle
 from workers.collectors.models import CollectedRawItem, extract_arxiv_id, normalize_url
 from workers.collectors.tier2 import enrich_papers_via_openalex_and_s2, run_tier2_collection_and_enrichment
@@ -980,6 +981,11 @@ def create_app(db_path: Path | None = None, enable_lifespan: bool = True) -> Fas
                 raise HTTPException(status_code=403, detail=str(exc)) from exc
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/v1/portfolio/build-static-mirror")
+    def build_static_mirror_api() -> dict[str, Any]:
+        with _db() as conn:
+            return build_static_mirror_snapshot(conn)
 
     # ------------------------- Coding Challenges (Sandboxed Lv.4) -------------------------
     @app.get("/api/v1/coding-challenges")

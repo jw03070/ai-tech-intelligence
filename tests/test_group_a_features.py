@@ -181,3 +181,37 @@ def test_a5_saved_for_desk_queue_and_local_stt_status(seeded_app: tuple[Path, Te
 
     stt_res = transcribe_local_audio_bytes(b"RIFF....", filename="sample.wav")
     assert stt_res["status"] in ("ok", "engine_not_installed")
+
+
+def test_c1_c3_36_topics_quality_gates_and_static_cloud_mirror(seeded_app: tuple[Path, TestClient], tmp_path: Path) -> None:
+    import json
+
+    from scripts.export_static_mirror import build_static_mirror_snapshot
+
+    db_file, client = seeded_app
+    with db_session(db_file) as conn:
+        topics_cnt = int(conn.execute("SELECT COUNT(*) AS c FROM tech_topics").fetchone()["c"])
+        docs_cnt = int(conn.execute("SELECT COUNT(*) AS c FROM study_documents").fetchone()["c"])
+        failed_gates = int(conn.execute("SELECT COUNT(*) AS c FROM document_versions WHERE gates_passed = 0").fetchone()["c"])
+        foundations_cnt = int(conn.execute("SELECT COUNT(*) AS c FROM tech_topics WHERE domain_code = 'Foundations'").fetchone()["c"])
+        hw_cnt = int(conn.execute("SELECT COUNT(*) AS c FROM tech_topics WHERE domain_code = 'AI_Hardware'").fetchone()["c"])
+        assert topics_cnt == 36
+        assert foundations_cnt == 4
+        assert hw_cnt == 4
+        assert docs_cnt >= 108
+        assert failed_gates == 0
+
+        mirror_dir = tmp_path / "mirror"
+        res = build_static_mirror_snapshot(conn, output_dir=mirror_dir)
+        assert res["status"] == "exported"
+        assert res["topics_count"] == 36
+        assert res["personal_data_included"] is False
+        assert (mirror_dir / "index.html").is_file()
+        snap = json.loads((mirror_dir / "atlas-snapshot.json").read_text(encoding="utf-8"))
+        assert snap["adr_0005_personal_data_stripped"] is True
+        assert "assessments" not in snap
+        assert "skill_states" not in snap
+
+    r_api = client.post("/api/v1/portfolio/build-static-mirror")
+    assert r_api.status_code == 200
+    assert r_api.json()["topics_count"] == 36

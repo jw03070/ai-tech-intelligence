@@ -289,7 +289,7 @@ const HOME_SECTORS = [
     id: "Foundations",
     emoji: "📐",
     title: "LLM 수학·기초",
-    sub: "SVD · KL · Softmax",
+    sub: "SVD · KL · Muon · RL",
     codes: ["Foundations"],
     accent: "from-rose-500/15 to-pink-500/10 border-rose-500/35",
   },
@@ -321,7 +321,7 @@ const HOME_SECTORS = [
     id: "AI_Hardware",
     emoji: "🖥️",
     title: "AI Hardware",
-    sub: "GPU SM · HBM · Roofline",
+    sub: "GPU/TPU · HBM4 · NVLink",
     codes: ["AI_Hardware"],
     accent: "from-cyan-500/15 to-teal-500/10 border-cyan-500/35",
   },
@@ -360,7 +360,10 @@ export default function AtlasWorkspace() {
   // Assessment & Oral STT State
   const [quizSession, setQuizSession] = useState<QuizSessionState | null>(null);
   const [loadingQuiz, setLoadingQuiz] = useState(false);
+  const [quizFocusMode, setQuizFocusMode] = useState(true);
+  const [quizStepIdx, setQuizStepIdx] = useState(0);
   const [quizAnswers, setQuizAnswers] = useState<Record<number, string>>({});
+  const [buildingMirror, setBuildingMirror] = useState(false);
   const [gradedResult, setGradedResult] = useState<GradedResult | null>(null);
   const [recordingQId, setRecordingQId] = useState<number | null>(null);
   const [offlineQuizFeedback, setOfflineQuizFeedback] = useState<Record<number, string>>({});
@@ -776,6 +779,7 @@ export default function AtlasWorkspace() {
     setGradedResult(null);
     setQuizAnswers({});
     setQuizSession(null);
+    setQuizStepIdx(0);
     setLoadingQuiz(true);
     setTab("review");
     if (typeof window !== "undefined") {
@@ -1032,6 +1036,21 @@ export default function AtlasWorkspace() {
     if (res.ok) {
       await refreshAllOnline();
       showToast("데스크톱 복습함에 저장했습니다! PC에서 이어서 보세요.");
+    }
+  };
+
+  const handleBuildStaticMirror = async () => {
+    setBuildingMirror(true);
+    try {
+      const res = await fetch("/api/v1/portfolio/build-static-mirror", { method: "POST" });
+      if (res.ok) {
+        const data = await res.json();
+        showToast(
+          `정적 클라우드 미러 생성 완료 (${data.topics_count}토픽 · ${data.documents_count}문서 → data/static_mirror/)`,
+        );
+      }
+    } finally {
+      setBuildingMirror(false);
     }
   };
 
@@ -2173,94 +2192,161 @@ export default function AtlasWorkspace() {
               </div>
             )}
 
-            {/* Active Online Quiz / Oral Exam Runner */}
-            {quizSession && (
-              <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border-2 border-emerald-500/40 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <span className="text-[11px] font-mono text-emerald-400">
-                      Lv.{quizSession.target_level} 평가 세션 #{quizSession.assessment_id}
-                    </span>
-                    <h2 className="text-base font-bold">{quizSession.topic_name_ko}</h2>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setQuizSession(null)}
-                    className="text-xs text-zinc-500 hover:text-zinc-300"
-                  >
-                    취소
-                  </button>
-                </div>
+            {/* Active Online Quiz / Oral Exam Runner (C-2: Mobile 1-Question Stepper UX) */}
+            {quizSession && (() => {
+              const totalQ = quizSession.questions.length;
+              const safeIdx = Math.min(quizStepIdx, Math.max(0, totalQ - 1));
+              const answeredCount = quizSession.questions.filter((q) => Boolean((quizAnswers[q.id] || "").trim())).length;
+              const visibleQuestions =
+                quizFocusMode && totalQ > 1
+                  ? [{ q: quizSession.questions[safeIdx], idx: safeIdx }]
+                  : quizSession.questions.map((q, idx) => ({ q, idx }));
+              const pct = Math.round(((safeIdx + 1) / Math.max(1, totalQ)) * 100);
 
-                {quizSession.questions.map((q, idx) => (
-                  <div
-                    key={q.id}
-                    className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between">
+              return (
+                <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-zinc-900 border-2 border-emerald-500/40 space-y-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
                       <span className="text-[11px] font-mono text-emerald-500">
-                        Q{idx + 1} · Lv.{q.level} · {q.question_type.toUpperCase()}
+                        Lv.{quizSession.target_level} · 응답 {answeredCount}/{totalQ}
                       </span>
-                      {(q.question_type === "oral" || q.question_type === "essay" || q.question_type === "calculation") && (
+                      <h2 className="text-base font-bold leading-snug">{quizSession.topic_name_ko}</h2>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {totalQ > 1 && (
                         <button
                           type="button"
-                          onClick={() => startSpeechDictation(q.id)}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium ${
-                            recordingQId === q.id
-                              ? "bg-rose-500 text-white animate-pulse"
-                              : "bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200"
-                          }`}
+                          onClick={() => setQuizFocusMode((v) => !v)}
+                          className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-zinc-100 dark:bg-zinc-800"
                         >
-                          {recordingQId === q.id ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-                          {recordingQId === q.id ? "음성 듣는 중..." : "음성으로 답변 (STT)"}
+                          {quizFocusMode ? "전체 보기" : "한 문제씩"}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setQuizSession(null)}
+                        className="px-2.5 py-1.5 rounded-xl text-xs text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                      >
+                        닫기
+                      </button>
+                    </div>
+                  </div>
+
+                  {quizFocusMode && totalQ > 1 && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs font-mono text-zinc-500">
+                        <span>문제 {safeIdx + 1} / {totalQ}</span>
+                        <span>{pct}%</span>
+                      </div>
+                      <div className="h-2 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                        <div
+                          className="h-full bg-emerald-500 transition-all duration-300"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {visibleQuestions.map(({ q, idx }) => (
+                    <div
+                      key={q.id}
+                      className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-mono text-emerald-500 font-bold">
+                          Q{idx + 1} · Lv.{q.level} · {q.question_type.toUpperCase()}
+                        </span>
+                        {(q.question_type === "oral" || q.question_type === "essay" || q.question_type === "calculation") && (
+                          <button
+                            type="button"
+                            onClick={() => startSpeechDictation(q.id)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold ${
+                              recordingQId === q.id
+                                ? "bg-rose-500 text-white animate-pulse"
+                                : "bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200"
+                            }`}
+                          >
+                            {recordingQId === q.id ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                            {recordingQId === q.id ? "듣는 중..." : "음성 답변"}
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[16px] font-bold leading-relaxed">{q.prompt_ko}</p>
+
+                      {q.options && q.options.length > 0 ? (
+                        <div className="grid sm:grid-cols-2 gap-2.5">
+                          {q.options.map((opt) => {
+                            const selected = quizAnswers[q.id] === opt;
+                            return (
+                              <button
+                                key={opt}
+                                type="button"
+                                onClick={() => setQuizAnswers((p) => ({ ...p, [q.id]: opt }))}
+                                className={`text-left p-3.5 min-h-[52px] rounded-xl text-[15px] leading-snug border transition-colors ${
+                                  selected
+                                    ? "bg-emerald-500/20 border-emerald-500 text-emerald-700 dark:text-emerald-200 font-bold"
+                                    : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-zinc-500"
+                                }`}
+                              >
+                                {opt}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <textarea
+                          rows={4}
+                          value={quizAnswers[q.id] || ""}
+                          onChange={(e) => setQuizAnswers((p) => ({ ...p, [q.id]: e.target.value }))}
+                          placeholder="핵심 원리를 간단히 적거나 위 음성 버튼으로 말로 답하세요..."
+                          className="w-full p-3.5 rounded-xl text-[15px] leading-relaxed bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800"
+                        />
+                      )}
+                    </div>
+                  ))}
+
+                  {quizFocusMode && totalQ > 1 ? (
+                    <div className="grid grid-cols-2 gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        disabled={safeIdx === 0}
+                        onClick={() => setQuizStepIdx((i) => Math.max(0, i - 1))}
+                        className="min-h-[48px] rounded-xl text-sm font-bold bg-zinc-100 dark:bg-zinc-800 disabled:opacity-35"
+                      >
+                        ← 이전 문제
+                      </button>
+                      {safeIdx < totalQ - 1 ? (
+                        <button
+                          type="button"
+                          onClick={() => setQuizStepIdx((i) => Math.min(totalQ - 1, i + 1))}
+                          className="min-h-[48px] rounded-xl text-sm font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
+                        >
+                          다음 문제 →
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleSubmitQuiz}
+                          className="min-h-[48px] inline-flex items-center justify-center gap-1.5 rounded-xl text-sm font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
+                        >
+                          <Send className="w-4 h-4" /> 채점하기
                         </button>
                       )}
                     </div>
-                    <p className="text-base font-bold leading-relaxed">{q.prompt_ko}</p>
-
-                    {q.options && q.options.length > 0 ? (
-                      <div className="grid sm:grid-cols-2 gap-2.5">
-                        {q.options.map((opt) => {
-                          const selected = quizAnswers[q.id] === opt;
-                          return (
-                            <button
-                              key={opt}
-                              type="button"
-                              onClick={() => setQuizAnswers((p) => ({ ...p, [q.id]: opt }))}
-                              className={`text-left p-3.5 min-h-[48px] rounded-xl text-[15px] leading-snug border transition-colors ${
-                                selected
-                                  ? "bg-emerald-500/20 border-emerald-500 text-emerald-700 dark:text-emerald-200 font-bold"
-                                  : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-zinc-500"
-                              }`}
-                            >
-                              {opt}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <textarea
-                        rows={4}
-                        value={quizAnswers[q.id] || ""}
-                        onChange={(e) => setQuizAnswers((p) => ({ ...p, [q.id]: e.target.value }))}
-                        placeholder="핵심 원리나 생각을 편하게 적거나 위 음성 버튼을 눌러 말로 답하세요..."
-                        className="w-full p-3.5 rounded-xl text-[15px] leading-relaxed bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800"
-                      />
-                    )}
-                  </div>
-                ))}
-
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={handleSubmitQuiz}
-                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
-                  >
-                    <Send className="w-4 h-4" /> 답안 제출 및 루브릭 채점
-                  </button>
+                  ) : (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={handleSubmitQuiz}
+                        className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
+                      >
+                        <Send className="w-4 h-4" /> 답안 제출 및 루브릭 채점
+                      </button>
+                    </div>
+                  )}
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* Graded Rubric Result with Dispute/Override */}
             {gradedResult && (
@@ -2839,6 +2925,14 @@ export default function AtlasWorkspace() {
                 className="px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
               >
                 Class C → knowledge/public/ 승격
+              </button>
+              <button
+                type="button"
+                disabled={buildingMirror || isOffline}
+                onClick={handleBuildStaticMirror}
+                className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-violet-500/15 text-violet-600 dark:text-violet-300 border border-violet-500/30 disabled:opacity-40"
+              >
+                {buildingMirror ? "미러 생성 중..." : "정적 클라우드 미러 생성 (PC OFF용)"}
               </button>
             </div>
 

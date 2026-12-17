@@ -489,6 +489,36 @@ TOPIC_VIDEOS: dict[str, list[VideoRecommendation]] = {
         VID_FSDP2_PYTORCH,
         _ko_search("딥러닝 분산 학습 FSDP DeepSpeed ZeRO 텐서 병렬화 쉬운 설명", "분산 학습 (FSDP · ZeRO · TP/PP)", "한국어로 GPU 분산 학습 기초 해설 영상을 찾아봅니다."),
     ],
+    "probability-entropy-kl-bradley-terry": [
+        _v("ErfnhcEV1O8", "엔트로피, Cross-Entropy, KL 발산 한 번에 이해하기", "Aurélien Géron", "en_sub", "입문 추천", "확률·정보이론 핵심 3종(엔트로피·크로스엔트로피·KL 발산)을 직관적인 도표로 명쾌하게 정리합니다."),
+        _v("q0AkK8aYbLY", "KL Divergence 비대칭성 쉽게 이해하기", "ritvikmath", "en_sub", "시각 해설", "Forward KL과 Reverse KL이 왜 다른 분포를 만드는지 짧고 선명하게 보여 줍니다."),
+        _ko_search("KL Divergence 엔트로피 크로스엔트로피 쉬운 설명", "KL 발산 · 엔트로피", "한국어로 정보이론과 KL 발산 기초 강의를 찾아봅니다."),
+    ],
+    "numerical-precision-optimizers-muon-adamw": [
+        _v("JXQT_vxqwIs", "Adam 옵티마이저 원리 완벽 이해 (Andrew Ng)", "DeepLearningAI", "en_sub", "입문 추천", "모멘텀과 RMSProp이 합쳐져 Adam/AdamW가 어떻게 학습률을 자동 조절하는지 쉽게 설명합니다."),
+        VID_IBM_QUANT,
+        _ko_search("BF16 FP8 혼합정밀 AdamW Muon 옵티마이저 쉬운 설명", "BF16·FP8 · AdamW·Muon", "한국어로 혼합정밀 수치 포맷과 옵티마이저 강의를 찾아봅니다."),
+    ],
+    "rl-mdp-policy-gradient-gae-importance-sampling": [
+        _v("5P7I-xPq8u8", "Policy Gradient (REINFORCE · PPO) 직관 입문", "Arxiv Insights", "en_sub", "입문 추천", "정책 경사(REINFORCE)와 Baseline, PPO 클리핑의 핵심 아이디어를 애니메이션으로 쉽게 풀어냅니다."),
+        _v("bRfUxQs6xIM", "강화학습 6강: Policy Gradients & Actor-Critic (DeepMind)", "Google DeepMind", "en_sub", "심화 강의", "DeepMind 공식 강의로 MDP, 정책 경사, 어드밴티지(GAE)의 수학적 기반을 체계적으로 배웁니다."),
+        _ko_search("강화학습 Policy Gradient REINFORCE PPO 쉬운 설명", "정책 경사 · PPO 기초", "한국어로 강화학습 정책 경사와 PPO 원리를 찾아봅니다."),
+    ],
+    "ai-accelerators-gpu-tpu-systolic-lpu": [
+        _v("h9Z4oGN89MU", "GPU는 내부에서 어떻게 작동할까? 3D 아키텍처 해부", "Branch Education", "en_sub", "시각 해설", "SM, Tensor Core, 메모리 버스가 실제 칩 내부에서 어떻게 병렬 연산을 수행하는지 3D로 보여 줍니다."),
+        VID_ROOFLINE,
+        _ko_search("GPU TPU NPU Systolic Array LPU AI 반도체 차이 쉬운 설명", "GPU vs TPU vs LPU", "한국어로 AI 가속기 3대 아키텍처 비교 영상을 찾아봅니다."),
+    ],
+    "hbm3e-hbm4-sram-cache-packaging": [
+        _v("h9Z4oGN89MU", "GPU 메모리 계층과 칩 내부 구조 3D 시각화", "Branch Education", "en_sub", "시각 해설", "칩 내부 SRAM·캐시와 외부 고속 메모리(HBM)의 물리적 구조 차이를 3D 애니메이션으로 이해합니다."),
+        VID_UMAR_FLASH,
+        _ko_search("HBM3e HBM4 CoWoS TSV AI 메모리 병목 쉬운 설명", "HBM3e/HBM4 · CoWoS 패키징", "한국어로 HBM 수직 적층과 CoWoS 첨단 패키징 원리를 찾아봅니다."),
+    ],
+    "ai-interconnects-nvlink-rdma-power-cooling": [
+        VID_FSDP_SIMPLE,
+        VID_ROOFLINE,
+        _ko_search("NVLink NVSwitch NVL72 InfiniBand RoCE RDMA AI 데이터센터 쉬운 설명", "NVLink · RDMA · 수랭 인프라", "한국어로 AI 클러스터 인터커넥트와 데이터센터 인프라 해설을 찾아봅니다."),
+    ],
 }
 
 
